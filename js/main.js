@@ -28,6 +28,15 @@ function startShift(cfg) {
     ? 'SALES BATTLE — most sales wins!' : `${Game.S.venue.culture} · doors open`, Game.S.venue.pal.accent, 2.5);
 }
 
+// When Bar-Sim is shown inside another page (Bar-Shift), tell it whether a shift is running, so it can give the game the whole
+// screen on a phone held sideways. Only sent when the answer changes, and only to a page on the same site.
+let hostSaid = null;
+function tellHost(playing) {
+  if (playing === hostSaid || window.parent === window) return;
+  hostSaid = playing;
+  try { window.parent.postMessage({ type: 'barsim-playing', on: playing }, location.origin); } catch (e) { /* not embedded */ }
+}
+
 // Stop the clock when the player looks away: another tab or app, or a phone turned upright.
 function autoPause() {
   if (Game.state === 'shift' && Game.S && !Game.paused) { Game.paused = true; showPause(); }
@@ -43,6 +52,7 @@ function frame(now) {
   // The touch controls only show during a shift, and a shift needs the phone sideways.
   const cl = document.body.classList;
   cl.toggle('in-shift', Game.state === 'shift');
+  tellHost(Game.state === 'shift');
   cl.toggle('paused', Game.paused);
   cl.toggle('book-open', document.getElementById('book').classList.contains('open'));
   if (TouchUI.on && window.innerHeight > window.innerWidth) autoPause();
