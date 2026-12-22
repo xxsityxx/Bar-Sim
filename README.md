@@ -1,6 +1,8 @@
-# BarShift Rush
+# Bar-Sim
 
-A 3D, time-pressure bartending game built on the BarShift Academy curriculum. It's realistic: real specs, real guests, real consequences.
+(Formerly BarShift Rush.) A 3D, time-pressure bartending game built on the Bar-Shift Academy curriculum. It's realistic: real specs, real guests, real consequences.
+
+It runs in the browser on a computer (1-4 players on one screen) and on a phone or tablet (one player, touch controls). On bar-shift.com it is the members-only **Bar-Sim** tab.
 
 ## Run it
 
@@ -8,7 +10,7 @@ A 3D, time-pressure bartending game built on the BarShift Academy curriculum. It
 powershell -ExecutionPolicy Bypass -File serve.ps1
 ```
 
-Then open http://localhost:8777. Opening `index.html` directly from disk also works in most browsers.
+Then open http://localhost:8777. Opening `index.html` directly from disk also works in most browsers. Any static server works (`python -m http.server`); add `?touch=1` to the address to try the touch controls with a mouse.
 
 ## What's in it
 
@@ -47,6 +49,19 @@ Then open http://localhost:8777. Opening `index.html` directly from disk also wo
 
 Tab (or gamepad Y) opens the recipe book; the bar keeps running while it's open. Esc (or Start) pauses.
 
+### Phone and tablet (one player, landscape)
+
+| | |
+|---|---|
+| Walk | drag anywhere on the bar (a joystick appears under your thumb), or tap the floor to walk there |
+| Use a station | tap it (a well, the glass rack, the POS...): you walk there and its list opens. Tap a row to pick it; tap anywhere else to close the list (and carry on with that tap) |
+| USE button | does what Space does; hold it at Tools to shake or stir |
+| GUEST button / tap a guest | serves, clears a glass, checks ID or cuts off, like Q |
+| RUN button | sprint while held |
+| Book, Pause | top right, under the scoreboard |
+
+Held upright, the game asks to be turned and pauses the shift. It also pauses when the tab or app loses focus. Text and boxes drawn over the 3D view are drawn bigger on touch (`K()` in `js/draw.js`), and graphics are lighter (no antialiasing, cheaper shadows, capped pixel ratio).
+
 ## Code layout
 
 | File | What |
@@ -58,7 +73,8 @@ Tab (or gamepad Y) opens the recipe book; the bar keeps running while it's open.
 | `vendor/` | Three.js r150, bundled so the game runs offline. |
 | `js/characters.js` | Character options, saved looks, and face painting (the 3D faces use these). |
 | `js/ui.js` | Menus, career save, crew setup, shift reports. |
-| `js/input.js` | Keyboard + gamepad mapping for 4 players. |
+| `js/input.js` | Keyboard + gamepad mapping for 4 players. Touch is merged into player 1 here. |
+| `js/touch.js` | Touch controls: floating joystick, USE / GUEST / RUN, tap-to-walk, tap-to-use, tap a drink-list row, rotate prompt, full screen. Only active on touch screens (or `?touch=1`). |
 | `js/audio.js` | Placeholder synthesized SFX, plus the looping bar chatter and muffled shift music from `audio/`. |
 
 
@@ -71,6 +87,10 @@ Every model in the game is built in Blender: the bartenders' wells and everythin
 - `blender/export.py` writes all models to `models/models.json`, which the game loads at startup. Run it after changing anything, then reload the game.
 - **Bar Preview** (`blender/preview.py`) assembles the bar in Blender the way the game does, using linked copies of the Export models, so editing a model updates every copy. It's for viewing only and isn't exported. It shows the Blender colours rather than each bar's and each person's, and leaves out what the game draws itself (drinks, faces, floors). To refresh it from a different scene, start a shift, run `R3D.saveLayout()` in the browser console (the server writes `models/layout.json`), then run `preview.py` in Blender. In the Outliner, the eye icons on **Export** and **Bar Preview** switch between the loose parts and the assembled bar.
 - Material names are roles: the game recolours some (such as the soda gun's buttons, `btn0`–`btn4`) and keeps the Blender colour for the rest. The person using a station stands on Blender's −Y side, so Front view shows it as the bartender sees it.
+
+## On the website
+
+Bar-Shift keeps a same-origin copy of the game in its `bar-sim/` folder (index.html, css/, js/, vendor/, models/models.json, audio/; not the Blender files) and shows it in a signed-in-only Bar-Sim tab, in an iframe (`bar-sim/index.html?embedded=1`). Change the game here, push it, then copy those files into Bar-Shift's `bar-sim/` (`node scripts/sync-bar-sim.mjs`) and commit the result on a `work/` branch. While embedded, the game tells the page when a shift starts and ends (`postMessage` `barsim-playing`), so on a phone held sideways the site's top bar steps aside during play. Saves (career, bests, looks) live in the browser's localStorage under `barsim_*`; the old `barshift_rush_*` keys are still read.
 
 ## Road to Steam
 
