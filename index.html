@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bar-Sim</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* The WebGL world sits under the 2D canvas, which draws the HUD, tickets and panels. */
+    #game { position: relative; z-index: 1; background: transparent; }
+    #game3d { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+    #ui, #book, #pause { z-index: 2; }
+    #book.open { z-index: 4; } #pause.open { z-index: 5; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game3d"></canvas>
+    <canvas id="game" width="1280" height="720"></canvas>
+    <div id="ui"></div>
+    <div id="book"></div>
+    <div id="pause"></div>
+  </div>
+  <script src="vendor/three-0.150.1.min.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/shift.js"></script>
+  <script src="js/draw.js"></script>
+  <script src="js/characters.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/render3d.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
