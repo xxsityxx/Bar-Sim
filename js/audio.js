@@ -91,6 +91,7 @@ const Sfx = (() => {
     unlock: ac,
     ambience,
     toggleMute: () => (muted = !muted),
+    isMuted: () => muted,
     blip: () => tone(660, 0.06, 'square', 0.05),
     pick: () => tone(520, 0.07, 'triangle', 0.12),
     place: () => tone(380, 0.08, 'triangle', 0.12),

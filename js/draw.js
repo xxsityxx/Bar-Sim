@@ -22,7 +22,17 @@ function ink(ctx, fill, lw = 2.5, line = INK) {
 function circle(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); }
 function ellipse(ctx, x, y, rx, ry, rot = 0) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); }
 
+// ——— Touch scaling ———————————————————————————————————————————————
+// On a phone the 1280x720 view is shrunk to a few hundred pixels, so everything drawn on top of the 3D scene (text, tickets, the
+// drink list, the scoreboard) is drawn bigger. K() is 1 on a computer. Code that already scales the canvas itself bumps _noK so
+// its text is not made bigger twice.
+let _noK = 0;
+const K = () => (_noK || typeof TouchUI === 'undefined' || !TouchUI.on ? 1 : TouchUI.k);
+// Where the drink list was drawn this frame, so a tap can pick a row (touch.js).
+window.UIHits = { panel: null };
+
 function text(ctx, str, x, y, { size = 14, color = '#fff', align = 'center', weight = 'bold', outline = 'rgba(20,12,24,0.85)', base = 'middle', max } = {}) {
+  size *= K();
   ctx.font = `${weight} ${size}px ${FONT}`;
   ctx.textAlign = align; ctx.textBaseline = base;
   if (outline) { ctx.lineWidth = Math.max(2.5, size / 4); ctx.strokeStyle = outline; ctx.lineJoin = 'round'; ctx.strokeText(str, x, y, max); }
@@ -249,42 +259,45 @@ function playerExpression(p) {
 }
 
 function bubble(ctx, str, x, y, bg = '#fff', fg = '#222', size = 12) {
-  ctx.font = `bold ${size}px ${FONT}`;
-  const w = Math.min(280, ctx.measureText(str).width + 18), h = size + 12;
+  const k = K(), fsz = size * k;
+  ctx.font = `bold ${fsz}px ${FONT}`;
+  const w = Math.min(280 * k, ctx.measureText(str).width + 18 * k), h = fsz + 12 * k;
   const bx = clamp(x - w / 2, 4, W - w - 4);
   ctx.beginPath();
-  rr(ctx, bx, y - h, w, h, 9);
-  ctx.moveTo(x - 6, y - 1); ctx.lineTo(x, y + 7); ctx.lineTo(x + 6, y - 1);
+  rr(ctx, bx, y - h, w, h, 9 * k);
+  ctx.moveTo(x - 6 * k, y - k); ctx.lineTo(x, y + 7 * k); ctx.lineTo(x + 6 * k, y - k);
   ink(ctx, bg, 2.2);
-  ctx.fillStyle = bg; ctx.fillRect(x - 5, y - 4, 10, 4);
-  text(ctx, str, bx + w / 2, y - h / 2, { size, color: fg, outline: null, max: w - 12 });
+  ctx.fillStyle = bg; ctx.fillRect(x - 5 * k, y - 4 * k, 10 * k, 4 * k);
+  text(ctx, str, bx + w / 2, y - h / 2, { size, color: fg, outline: null, max: w - 12 * k });
 }
 
 function drawTicket(ctx, S, c, cx, time, ty) {
   const train = S.cfg.mode === 'training';
   const waiting = c.state === 'waiting';
-  const w = 138, h = train && waiting ? 72 : 36, x = cx - w / 2, y = ty;
+  // On a phone the ticket is bigger, but not by the full amount: neighbours would overlap.
+  const k = K(), kw = 1 + (k - 1) * 0.55;
+  const w = 138 * kw, h = (train && waiting ? 72 : 36) * k, x = clamp(cx - w / 2, 4, W - w - 4), y = ty, mx = x + w / 2;
   ctx.save();
   if (!waiting) ctx.globalAlpha = 0.45;
-  rr(ctx, x, y, w, h, 5); ink(ctx, '#fffdf4', 2);
-  ctx.fillStyle = '#e94f37'; ctx.fillRect(x + 2, y + 2, w - 4, 3);
+  rr(ctx, x, y, w, h, 5 * k); ink(ctx, '#fffdf4', 2);
+  ctx.fillStyle = '#e94f37'; ctx.fillRect(x + 2, y + 2, w - 4, 3 * k);
   const r = RECIPES[c.order];
   const unrung = S.players.some(p => p.unrung.some(u => u.cust === c));
-  text(ctx, waiting ? r.name : unrung ? 'NOT RUNG IN' : 'enjoying…', cx, y + 13, { size: 12, color: unrung && !waiting ? '#c0392b' : '#222', outline: null, max: w - 10 });
+  text(ctx, waiting ? r.name : unrung ? 'NOT RUNG IN' : 'enjoying…', mx, y + 13 * k, { size: 12, color: unrung && !waiting ? '#c0392b' : '#222', outline: null, max: w - 10 });
   if (waiting) {
     const ratio = clamp(c.patience / c.maxPatience, 0, 1);
-    rr(ctx, x + 6, y + 22, w - 12, 7, 3); ink(ctx, '#ddd', 1);
-    rr(ctx, x + 6, y + 22, (w - 12) * ratio, 7, 3); ctx.fillStyle = ratio > 0.5 ? '#2ec4b6' : ratio > 0.2 ? '#ffbe0b' : '#e63946'; ctx.fill();
+    rr(ctx, x + 6, y + 22 * k, w - 12, 7 * k, 3 * k); ink(ctx, '#ddd', 1);
+    rr(ctx, x + 6, y + 22 * k, (w - 12) * ratio, 7 * k, 3 * k); ctx.fillStyle = ratio > 0.5 ? '#2ec4b6' : ratio > 0.2 ? '#ffbe0b' : '#e63946'; ctx.fill();
     if (train) {
       const sp = specLines(c.order);
-      text(ctx, `${sp.glass.split(' or ')[0]} · ${sp.ice} · ${sp.method}`, cx, y + 38, { size: 9, color: '#555', outline: null, weight: 'normal', max: w - 8 });
-      text(ctx, sp.ings.join(', '), cx, y + 50, { size: 9, color: '#222', outline: null, weight: 'normal', max: w - 8 });
-      text(ctx, 'Garnish: ' + sp.garnish, cx, y + 62, { size: 9, color: '#555', outline: null, weight: 'normal', max: w - 8 });
+      text(ctx, `${sp.glass.split(' or ')[0]} · ${sp.ice} · ${sp.method}`, mx, y + 38 * k, { size: 9, color: '#555', outline: null, weight: 'normal', max: w - 8 });
+      text(ctx, sp.ings.join(', '), mx, y + 50 * k, { size: 9, color: '#222', outline: null, weight: 'normal', max: w - 8 });
+      text(ctx, 'Garnish: ' + sp.garnish, mx, y + 62 * k, { size: 9, color: '#555', outline: null, weight: 'normal', max: w - 8 });
     }
   }
   ctx.restore();
   let fx = x + 4;
-  const flag = (str, bg) => { ctx.font = `bold 10px ${FONT}`; const fw = ctx.measureText(str).width + 10; rr(ctx, fx, y - 17, fw, 15, 5); ink(ctx, bg, 1.5); text(ctx, str, fx + fw / 2, y - 9, { size: 10, outline: null }); fx += fw + 3; };
+  const flag = (str, bg) => { ctx.font = `bold ${10 * k}px ${FONT}`; const fw = ctx.measureText(str).width + 10 * k; rr(ctx, fx, y - 17 * k, fw, 15 * k, 5 * k); ink(ctx, bg, 1.5); text(ctx, str, fx + fw / 2, y - 9.5 * k, { size: 10, outline: null }); fx += fw + 3; };
   if (c.state === 'waiting') {
     if (c.looksYoung && !c.idChecked) flag('ID?', Math.floor(time * 3) % 2 ? '#e09f3e' : '#c77d1a');
     if (c.idChecked && c.age < 21) flag(`UNDER 21 (${c.age})`, '#e63946');
@@ -296,23 +309,27 @@ function drawTicket(ctx, S, c, cx, time, ty) {
 // ——— Panels ———————————————————————————————————————————————————————
 function drawPanel(ctx, S, p) {
   const pn = p.panel; if (!pn) return;
+  const k = K();
   const s = pn.station;
-  const rowH = 19, w = 240;
+  const rowH = 19 * k, w = 240 * k;
   const header = s.type === 'stock' ? 'Grab supplies' : s.label;
   const well = S.wells[s.well];
+  const touch = k > 1;
   const straining = s.type === 'glassrack' && p.held && p.held.kind !== 'glass';
-  const hint = straining ? 'Press to strain into this glass' : s.type === 'glassrack' || s.type === 'mix' || s.type === 'stock' ? 'Press to take' :
-               s.type === 'garnish' ? 'Press to garnish' : 'Press to add';
+  const hint = touch ? (straining ? 'Tap to strain into this glass' : s.type === 'glassrack' || s.type === 'mix' || s.type === 'stock' ? 'Tap to take' : s.type === 'garnish' ? 'Tap to garnish' : 'Tap to add')
+    : (straining ? 'Press to strain into this glass' : s.type === 'glassrack' || s.type === 'mix' || s.type === 'stock' ? 'Press to take' : s.type === 'garnish' ? 'Press to garnish' : 'Press to add');
   const contents = isVessel(p.held) ? Object.entries(p.held.contents).filter(([, a]) => a > 0.01) : [];
-  const h = 30 + pn.items.length * rowH + 22 + (contents.length ? 16 : 0);
+  const h = (30 + 22) * k + pn.items.length * rowH + (contents.length ? 16 * k : 0);
   // Sit beside the player so the bar stays visible.
-  const x = p.x + 40 + w < W - 6 ? p.x + 40 : p.x - 40 - w;
-  const y = clamp(p.y - 60 - h / 2, 50, H - h - 6);
-  rr(ctx, x, y, w, h, 10); ink(ctx, 'rgba(24,18,30,0.95)', 3, p.color);
-  text(ctx, `${p.name} · ${header}`, x + 10, y + 14, { size: 12, align: 'left', color: p.color, outline: null });
+  const x = p.x + 40 * k + w < W - 6 ? p.x + 40 * k : p.x - 40 * k - w;
+  const top = 46 * k + 6;
+  const y = clamp(p.y - 60 * k - h / 2, top, Math.max(top, H - h - 6));
+  rr(ctx, x, y, w, h, 10 * k); ink(ctx, 'rgba(24,18,30,0.95)', 3, p.color);
+  text(ctx, `${p.name} · ${header}`, x + 10 * k, y + 14 * k, { size: 12, align: 'left', color: p.color, outline: null });
+  window.UIHits.panel = { x, y, w, h, rowsY: y + 26 * k, rowH, n: pn.items.length };   // where a tap picks a row (touch.js)
   pn.items.forEach((id, i) => {
-    const ry = y + 26 + i * rowH;
-    if (i === pn.sel) { rr(ctx, x + 4, ry, w - 8, rowH, 5); ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fill(); }
+    const ry = y + 26 * k + i * rowH;
+    if (i === pn.sel) { rr(ctx, x + 4 * k, ry, w - 8 * k, rowH, 5 * k); ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fill(); }
     let name, color, right = '', rightCol = '#aaa';
     if (s.type === 'glassrack') { name = GLASSES[id].name; color = '#cfe8ff'; right = `${S.glasses[id]} clean`; if (!S.glasses[id]) rightCol = '#f66'; }
     else if (s.type === 'mix') { name = id === 'tin' ? 'Shaker Tin (shake)' : 'Mixing Glass (stir)'; color = '#b9c2c9'; }
@@ -323,19 +340,19 @@ function drawPanel(ctx, S, p) {
       if (ing.bottle) { const lv = well.ings[id]; right = ing.unit === 'oz' ? `${lv.toFixed(1)} oz left` : `${Math.floor(lv)} left`; if (lv <= ing.bottle * 0.15) rightCol = '#f66'; }
       if (p.held && p.held.contents && p.held.contents[id]) { right = '✓ added'; rightCol = '#8f8'; }
     }
-    rr(ctx, x + 10, ry + 4, 12, 12, 3); ink(ctx, color, 1.5);
-    text(ctx, name, x + 28, ry + rowH / 2, { size: 12, align: 'left', outline: null, color: '#fff', weight: i === pn.sel ? 'bold' : 'normal' });
-    text(ctx, right, x + w - 10, ry + rowH / 2, { size: 10, align: 'right', outline: null, color: rightCol, weight: 'normal' });
+    rr(ctx, x + 10 * k, ry + 4 * k, 12 * k, 12 * k, 3 * k); ink(ctx, color, 1.5);
+    text(ctx, name, x + 28 * k, ry + rowH / 2, { size: 12, align: 'left', outline: null, color: '#fff', weight: i === pn.sel ? 'bold' : 'normal' });
+    text(ctx, right, x + w - 10 * k, ry + rowH / 2, { size: 10, align: 'right', outline: null, color: rightCol, weight: 'normal' });
   });
-  let fy = y + 26 + pn.items.length * rowH + 4;
+  let fy = y + 26 * k + pn.items.length * rowH + 4 * k;
   if (contents.length) {
     const str = 'In: ' + contents.map(([id]) => INGREDIENTS[id].name).join(' · ');
-    text(ctx, str, x + 10, fy + 6, { size: 10, align: 'left', outline: null, color: '#cde', weight: 'normal', max: w - 20 });
-    fy += 16;
+    text(ctx, str, x + 10 * k, fy + 6 * k, { size: 10, align: 'left', outline: null, color: '#cde', weight: 'normal', max: w - 20 * k });
+    fy += 16 * k;
   }
-  text(ctx, `${hint} · ←/→ close`, x + w / 2, fy + 8, { size: 10, outline: null, color: '#999', weight: 'normal' });
+  text(ctx, touch ? `${hint} · tap outside to close` : `${hint} · ←/→ close`, x + w / 2, fy + 8 * k, { size: 10, outline: null, color: '#999', weight: 'normal', max: w - 12 * k });
   if (p.pour) {
-    bubble(ctx, `+ ${INGREDIENTS[p.pour.id].name}`, p.x, p.y - 136, '#2ec4b6', '#fff', 14);
+    bubble(ctx, `+ ${INGREDIENTS[p.pour.id].name}`, p.x, p.y - 136 * k, '#2ec4b6', '#fff', 14);
   }
 }
 
@@ -347,19 +364,25 @@ function clockStr(S) {
 }
 
 function drawHUD(ctx, S, time) {
-  ctx.fillStyle = 'rgba(14,10,18,0.92)'; ctx.fillRect(0, 0, W, 46);
-  ctx.fillStyle = S.venue.pal.accent; ctx.fillRect(0, 44, W, 2);
-  text(ctx, S.venue.name, 14, 15, { size: 16, align: 'left', color: S.venue.pal.accent });
-  const sub = `${S.venue.culture} · ${S.diff.name} (${S.menu.length} drinks) · ${S.cfg.mode === 'training' ? 'Training' : DAYS[(S.cfg.dayIndex || 0) % 7]}${isVersus(S) ? ' · SALES BATTLE' : ''}`;
-  text(ctx, sub, 14, 34, { size: 11, align: 'left', color: '#bbb', weight: 'normal' });
+  // Laid out as if the canvas were Wl wide, then drawn k times bigger (text inside is not scaled a second time).
+  const k = K(), Wl = W / k, touch = k > 1;
+  ctx.save(); ctx.scale(k, k); _noK++;
+  ctx.fillStyle = 'rgba(14,10,18,0.92)'; ctx.fillRect(0, 0, Wl, 46);
+  ctx.fillStyle = S.venue.pal.accent; ctx.fillRect(0, 44, Wl, 2);
+  text(ctx, S.venue.name, 14, touch ? 23 : 15, { size: 16, align: 'left', color: S.venue.pal.accent });
+  if (!touch) {
+    const sub = `${S.venue.culture} · ${S.diff.name} (${S.menu.length} drinks) · ${S.cfg.mode === 'training' ? 'Training' : DAYS[(S.cfg.dayIndex || 0) % 7]}${isVersus(S) ? ' · SALES BATTLE' : ''}`;
+    text(ctx, sub, 14, 34, { size: 11, align: 'left', color: '#bbb', weight: 'normal' });
+  }
   const hurry = S.length - S.t <= 30 && Math.floor(time * 2) % 2;
-  text(ctx, clockStr(S), W / 2, 15, { size: 20, color: hurry ? '#ff6b6b' : S.lastCall ? '#ffd166' : '#fff' });
-  rr(ctx, W / 2 - 90, 29, 180, 8, 4); ink(ctx, '#333', 1.5);
-  rr(ctx, W / 2 - 90, 29, 180 * clamp(S.t / S.length, 0, 1), 8, 4); ctx.fillStyle = S.lastCall ? '#ffd166' : '#2ec4b6'; ctx.fill();
+  const bw = touch ? 130 : 180;
+  text(ctx, clockStr(S), Wl / 2, 15, { size: 20, color: hurry ? '#ff6b6b' : S.lastCall ? '#ffd166' : '#fff' });
+  rr(ctx, Wl / 2 - bw / 2, 29, bw, 8, 4); ink(ctx, '#333', 1.5);
+  rr(ctx, Wl / 2 - bw / 2, 29, bw * clamp(S.t / S.length, 0, 1), 8, 4); ctx.fillStyle = S.lastCall ? '#ffd166' : '#2ec4b6'; ctx.fill();
 
   if (isVersus(S)) {
     const ts = S.players.filter(p => p.role === 'bartender').slice().sort((a, b) => score(b.stats) - score(a.stats));
-    let x = W - 12;
+    let x = Wl - 12;
     for (let i = ts.length - 1; i >= 0; i--) {
       const p = ts[i];
       const str = `${i === 0 && score(p.stats) > 0 ? '👑 ' : ''}${p.name}  $${score(p.stats).toFixed(0)}`;
@@ -379,25 +402,30 @@ function drawHUD(ctx, S, time) {
       ['Drinks', String(S.served), '#fff'],
       ['Tips', `$${S.tips.toFixed(2)}`, '#8f8'],
       ['To ring in', String(unrung), unrung ? '#ffd166' : '#fff'],
-    ];
-    let x = W - 14;
+    ].filter(it => !touch || it[0] !== 'Best');   // a phone has room for four
+    let x = Wl - 14;
+    const step = touch ? 78 : 84;
     for (let i = items.length - 1; i >= 0; i--) {
-      const [k, v, c] = items[i];
+      const [key, v, c] = items[i];
       text(ctx, v, x, 16, { size: 15, align: 'right', color: c });
-      text(ctx, k, x, 34, { size: 10, align: 'right', color: '#999', weight: 'normal' });
-      x -= 84;
+      text(ctx, key, x, 34, { size: 10, align: 'right', color: '#999', weight: 'normal' });
+      x -= step;
     }
   }
+  _noK--; ctx.restore();
 }
 
 function drawBanner(ctx, S) {
   const b = S.banners[0];
   if (b) {
+    const k = K();
     const a = clamp(Math.min(b.t, b.max - b.t) * 3, 0, 1);
     ctx.globalAlpha = a;
+    ctx.save(); ctx.translate(W / 2, 310); ctx.scale(k, k); ctx.translate(-W / 2, -310); _noK++;
     ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, 250, W, 120);
     text(ctx, b.text, W / 2, 292, { size: 42, color: b.color });
     if (b.sub) text(ctx, b.sub, W / 2, 338, { size: 18, color: '#fff', weight: 'normal' });
+    _noK--; ctx.restore();
     ctx.globalAlpha = 1;
   }
 }

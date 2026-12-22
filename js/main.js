@@ -16,6 +16,7 @@ fit();
 
 function startShift(cfg) {
   if (!window.renderShift) { alert('Bar-Sim needs WebGL 2, which this browser or graphics driver does not provide.'); return; }
+  TouchUI.reset();
   hide();
   closeShiftBook();
   Game.lastCfg = cfg;
@@ -27,11 +28,24 @@ function startShift(cfg) {
     ? 'SALES BATTLE — most sales wins!' : `${Game.S.venue.culture} · doors open`, Game.S.venue.pal.accent, 2.5);
 }
 
+// Stop the clock when the player looks away: another tab or app, or a phone turned upright.
+function autoPause() {
+  if (Game.state === 'shift' && Game.S && !Game.paused) { Game.paused = true; showPause(); }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) autoPause(); });
+window.addEventListener('blur', autoPause);
+
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   Game.time += dt;
+  // The touch controls only show during a shift, and a shift needs the phone sideways.
+  const cl = document.body.classList;
+  cl.toggle('in-shift', Game.state === 'shift');
+  cl.toggle('paused', Game.paused);
+  cl.toggle('book-open', document.getElementById('book').classList.contains('open'));
+  if (TouchUI.on && window.innerHeight > window.innerWidth) autoPause();
   Sfx.ambience(Game.state === 'shift' ? (Game.paused ? 0.4 : 1) : 0);
   if (Game.state === 'shift' && Game.S) {
     const S = Game.S;
@@ -86,6 +100,14 @@ function drawAttract(ctx, t) {
     drawVessel(ctx, v, 140 + i * 200, 660 + Math.sin(t * 1.5 + i) * 6, 2.2);
   });
 }
+
+// The loading screen covers the title until the 3D models have arrived; if they cannot, or this device has no WebGL 2, it says so.
+const bootEl = document.getElementById('boot'), bootMsg = document.getElementById('boot-msg'), bootRetry = document.getElementById('boot-retry');
+function bootDone() { bootEl.classList.add('gone'); setTimeout(() => bootEl.remove(), 500); }
+function bootFail(msg) { bootMsg.textContent = msg; bootRetry.hidden = false; }
+bootRetry.addEventListener('click', () => location.reload());
+if (!window.renderShift) bootFail('Bar-Sim needs WebGL 2, which this browser or graphics driver does not provide. Try a recent version of Chrome, Edge, Firefox or Safari.');
+else R3D.ready.then(() => (R3D.loaded() ? bootDone() : bootFail('The game files could not be loaded. Check your connection and try again.')));
 
 showTitle();
 requestAnimationFrame(frame);

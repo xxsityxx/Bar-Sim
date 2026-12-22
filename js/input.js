@@ -58,6 +58,15 @@ const Input = (() => {
       if (btn(p, 3)) s.book = true;
       if (btn(p, 9)) s.pause = true;
     }
+    // Touch controls belong to player 1 (see touch.js).
+    if (i === 0 && typeof TouchUI !== 'undefined') {
+      const t = TouchUI.input();
+      if (t) {
+        s.up = s.up || t.up; s.down = s.down || t.down; s.left = s.left || t.left; s.right = s.right || t.right;
+        s.act = s.act || t.act; s.alt = s.alt || t.alt; s.sprint = s.sprint || t.sprint;
+        if (t.analog) { s.mx = t.mx; s.my = t.my; stick = true; }
+      }
+    }
     if (!stick) {
       s.mx = (s.right ? 1 : 0) - (s.left ? 1 : 0);
       s.my = (s.down ? 1 : 0) - (s.up ? 1 : 0);
@@ -75,11 +84,13 @@ const Input = (() => {
       s[k + 'Pressed'] = s[k] && !p[k];
       p[k] = s[k];
     }
+    if (i === 0 && typeof TouchUI !== 'undefined') { s.pickRow = TouchUI.takePick(); TouchUI.endFrame(); }   // a tapped row of a drink list
     return s;
   }
 
   function global() {
     const s = { pause: down.has('Escape'), book: down.has('Tab') };
+    if (typeof TouchUI !== 'undefined' && TouchUI.on) { const t = TouchUI.takeGlobal(); if (t.pause) s.pause = true; if (t.book) s.book = true; }
     const out = { pausePressed: s.pause && !prevGlobal.pause, bookPressed: s.book && !prevGlobal.book };
     Object.assign(prevGlobal, s);
     return out;

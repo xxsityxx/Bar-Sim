@@ -731,6 +731,11 @@ function cutOff(S, c, s) {
 function updatePanel(S, p, inp, dt) {
   const pn = p.panel;
   const s = pn.station;
+  // Touch: a tapped row is picked straight away, as if it was highlighted and Use was pressed.
+  if (inp.pickRow != null && inp.pickRow >= 0 && inp.pickRow < pn.items.length) {
+    pn.sel = inp.pickRow; pn.armed = true;
+    inp = Object.assign({}, inp, { act: true, actPressed: true });
+  }
   if (inp.upPressed) { pn.sel = (pn.sel - 1 + pn.items.length) % pn.items.length; Sfx.blip(); }
   if (inp.downPressed) { pn.sel = (pn.sel + 1) % pn.items.length; Sfx.blip(); }
   p.lastSel = p.lastSel || {}; p.lastSel[s.type] = pn.sel;

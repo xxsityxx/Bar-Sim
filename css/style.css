@@ -122,3 +122,46 @@ button.mini.on { background: var(--gold); color: #222; border-color: var(--gold)
 .outfit span { display: inline-block; width: 30px; height: 18px; border: 1px solid #111; }
 .outfit span:first-child { border-radius: 6px 6px 0 0; }
 @media (max-width: 760px) { .cc { grid-template-columns: 1fr; } .cc-left { position: static; } }
+
+/* ——— Loading screen ———————————————————————————————————————— */
+#boot { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; text-align: center; background: var(--bg); transition: opacity .35s; }
+#boot.gone { opacity: 0; pointer-events: none; }
+#boot .logo { font-size: clamp(40px, 9vw, 64px); }
+#boot p { color: var(--muted); margin: 8px 0 16px; }
+
+/* ——— Touch play (phones and tablets) ————————————————————————————— */
+html.touch-dev, body.touch { overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+body.touch canvas#game { touch-action: none; }
+#touch { display: none; position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+body.touch.in-shift #touch { display: block; }
+body.touch.in-shift.book-open #touch, body.touch.in-shift.paused #touch { display: none; }
+.tc-base { position: fixed; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .08); display: none; }
+.tc-base.on { display: block; }
+.tc-knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; border-radius: 50%; background: rgba(255, 255, 255, .55); border: 2px solid rgba(255, 255, 255, .8); transform: translate(-50%, -50%); }
+.tc-btn, .tc-mini { pointer-events: auto; touch-action: none; position: absolute; font-weight: 900; letter-spacing: 1px; color: #fff; border: 2px solid rgba(255, 255, 255, .55); background: rgba(20, 14, 26, .62); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); padding: 0; }
+.tc-btn { border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 15px; }
+.tc-btn small { font-size: 9px; font-weight: normal; letter-spacing: 0; opacity: .85; margin-top: 1px; }
+.tc-btn.down, .tc-mini.down { background: rgba(233, 79, 55, .9); border-color: #fff; transform: scale(.94); }
+.tc-act { width: 84px; height: 84px; right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); background: rgba(233, 79, 55, .78); font-size: 17px; }
+.tc-alt { width: 64px; height: 64px; right: calc(108px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); font-size: 13px; }
+.tc-run { width: 64px; height: 64px; right: calc(24px + env(safe-area-inset-right)); bottom: calc(108px + env(safe-area-inset-bottom)); font-size: 13px; }
+.tc-mini { top: var(--hud-h, 44px); right: calc(8px + env(safe-area-inset-right)); width: 58px; height: 34px; border-radius: 17px; font-size: 12px; }
+.tc-book { right: calc(72px + env(safe-area-inset-right)); }
+#rotate { display: none; position: fixed; inset: 0; z-index: 30; align-items: center; justify-content: center; text-align: center; background: rgba(12, 8, 16, .96); color: var(--text); }
+#rotate b { display: block; font-size: 22px; margin-bottom: 6px; }
+#rotate span { color: var(--muted); }
+@media (orientation: portrait) { body.touch.in-shift #rotate { display: flex; } }
+#book .bookx { float: right; margin: -4px 0 0 8px; padding: 4px 12px; font-size: 14px; }
+
+/* menus on a small screen */
+@media (max-width: 760px), (max-height: 520px) {
+  #ui, #book, #pause { padding: 10px 8px; }
+  .screen { padding: 14px 14px; border-radius: 12px; }
+  .title { margin-top: 2vh; }
+  .logo { font-size: 38px; }
+  h1 { font-size: 24px; }
+  .row { margin-top: 12px; }
+}
+/* a phone plays one person: hide the other crew slots, the keyboard hints and Sales Battle */
+body.touch .crew-p1, body.touch .crew-p2, body.touch .crew-p3, body.touch .crew-h, body.touch .setup-mode, body.touch .crew-row .small { display: none; }
+body.touch button { min-height: 44px; }

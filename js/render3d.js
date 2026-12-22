@@ -668,10 +668,11 @@ const R3D = (() => {
   // ——— Scene lifecycle ————————————————————————————————————————————————
   function init() {
     const canvas = document.getElementById('game3d');
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const low = typeof TouchUI !== 'undefined' && TouchUI.low;   // a phone or tablet: lighter graphics
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : 2));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = low ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 80);
   }
 
@@ -694,7 +695,7 @@ const R3D = (() => {
     sun = new THREE.DirectionalLight(0xfff2dd, 0.62);
     sun.position.set(-3, 9, 5);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(...(typeof TouchUI !== 'undefined' && TouchUI.low ? [1024, 1024] : [2048, 2048]));
     Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 8, bottom: -8, near: 1, far: 26 });
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.025; // stops blotchy self-shadowing on round heads
@@ -842,15 +843,17 @@ const R3D = (() => {
 
   function drawOverlay(ctx, S, t) {
     ctx.clearRect(0, 0, W, H);
+    UIHits.panel = null;
+    const k = K();
     const labelZ = Z(LANE_Y1) + 0.08 + WELL_DEPTH + 0.05;
     // A plaque on the front of the counter under each well says whose it is.
     S.wellSpans.forEach((sp, i) => {
       const owner = S.players.find(p => p.well === i);
       const q = project(X((sp.x0 + sp.x1) / 2), COUNTER_H * 0.45, Z(BACK_Y1));
       const label = owner ? `WELL ${i + 1} · ${owner.name}` : `WELL ${i + 1}`;
-      ctx.font = `bold 13px ${FONT}`;
-      const pw = ctx.measureText(label).width + 22;
-      rr(ctx, q.x - pw / 2, q.y - 12, pw, 24, 7); ink(ctx, owner ? owner.color : '#55504c', 2.5);
+      ctx.font = `bold ${13 * k}px ${FONT}`;
+      const pw = ctx.measureText(label).width + 22 * k;
+      rr(ctx, q.x - pw / 2, q.y - 12 * k, pw, 24 * k, 7 * k); ink(ctx, owner ? owner.color : '#55504c', 2.5);
       text(ctx, label, q.x, q.y, { size: 13, outline: 'rgba(0,0,0,0.45)' });
     });
     for (const s of S.stations) {
@@ -887,7 +890,7 @@ const R3D = (() => {
       const mat = S.stations.find(s => s.type === 'mat' && s.seat === c.seat);
       const q = project(X(mat.x + mat.w / 2), 1.62, Z(GUEST_Y));
       const tall = S.cfg.mode === 'training' && c.state === 'waiting';
-      const ty = Math.max(66, q.y - (tall ? 72 : 36) - 2);
+      const ty = Math.max(46 * k + 20, q.y - (tall ? 72 : 36) * k - 2);
       if (c.state === 'waiting' || c.state === 'drinking') drawTicket(ctx, S, c, q.x, t, ty);
       if (c.bubble) { const h = project(X(mat.x + mat.w / 2), 0.9, Z(GUEST_Y) + 0.2); bubble(ctx, c.bubble.text, h.x, h.y, '#fff', '#222', 11); }
     }
@@ -898,10 +901,10 @@ const R3D = (() => {
       const act = guestAct(S, p, p.guest);
       if (!act) continue;
       const q = project(X(p.guest.x + p.guest.w / 2), BAR_H, Z(p.guest.y + p.guest.h / 2));
-      const label = `${KEYS[p.idx] || 'X'}  ${PROMPT[act]}`;
-      ctx.font = `bold 12px ${FONT}`;
-      const pw = ctx.measureText(label).width + 16;
-      rr(ctx, q.x - pw / 2, q.y - 10, pw, 20, 6); ink(ctx, p.color, 2);
+      const label = k > 1 ? PROMPT[act] : `${KEYS[p.idx] || 'X'}  ${PROMPT[act]}`;
+      ctx.font = `bold ${12 * k}px ${FONT}`;
+      const pw = ctx.measureText(label).width + 16 * k;
+      rr(ctx, q.x - pw / 2, q.y - 10 * k, pw, 20 * k, 6 * k); ink(ctx, p.color, 2);
       text(ctx, label, q.x, q.y, { size: 12, outline: 'rgba(0,0,0,0.45)' });
     }
     for (const p of S.players) {
@@ -923,19 +926,20 @@ const R3D = (() => {
     if (S.copEvents.some(e => e.p === p && e.phase === 'brawl')) return;
     const q = project(X(p.x), 1.52, Z(p.y)), feet = project(X(p.x), 0, Z(p.y));
     const label = p.ai ? 'BARBACK (AI)' : p.name;
-    ctx.font = `bold 11px ${FONT}`;
-    const tw = ctx.measureText(label).width + 14;
-    rr(ctx, q.x - tw / 2, q.y - 16, tw, 16, 8); ink(ctx, p.ai ? '#555' : p.color, 2);
-    text(ctx, label, q.x, q.y - 8, { size: 11, outline: null });
+    const k = K();
+    ctx.font = `bold ${11 * k}px ${FONT}`;
+    const tw = ctx.measureText(label).width + 14 * k;
+    rr(ctx, q.x - tw / 2, q.y - 16 * k, tw, 16 * k, 8 * k); ink(ctx, p.ai ? '#555' : p.color, 2);
+    text(ctx, label, q.x, q.y - 8 * k, { size: 11, outline: null });
     if (p.unrung.length) {
-      ctx.save(); ctx.translate(q.x + tw / 2 + 26, q.y - 8); const s = 1 + Math.sin(t * 8) * 0.08; ctx.scale(s, s);
+      ctx.save(); ctx.translate(q.x + tw / 2 + 26 * k, q.y - 8 * k); const s = (1 + Math.sin(t * 8) * 0.08) * k; ctx.scale(s, s);
       rr(ctx, -22, -9, 44, 18, 5); ink(ctx, '#ffd166', 2);
-      text(ctx, `RING ${p.unrung.length}`, 0, 0, { size: 10, color: '#3a2500', outline: null });
+      _noK++; text(ctx, `RING ${p.unrung.length}`, 0, 0, { size: 10, color: '#3a2500', outline: null }); _noK--;
       ctx.restore();
     }
     if (p.stamina < 1) {
-      rr(ctx, feet.x - 20, feet.y + 8, 40, 6, 3); ink(ctx, 'rgba(0,0,0,0.5)', 1.5);
-      rr(ctx, feet.x - 20, feet.y + 8, 40 * p.stamina, 6, 3); ctx.fillStyle = p.stamina > 0.25 ? '#d4ff3a' : '#f55'; ctx.fill();
+      rr(ctx, feet.x - 20 * k, feet.y + 8, 40 * k, 6 * k, 3 * k); ink(ctx, 'rgba(0,0,0,0.5)', 1.5);
+      rr(ctx, feet.x - 20 * k, feet.y + 8, 40 * k * p.stamina, 6 * k, 3 * k); ctx.fillStyle = p.stamina > 0.25 ? '#d4ff3a' : '#f55'; ctx.fill();
     }
     if (p.stun > 0) for (let k = 0; k < 3; k++) { const a = t * 5 + k * 2.1; text(ctx, '★', feet.x + Math.cos(a) * 22, feet.y - 30 + Math.sin(a) * 7, { size: 14, color: '#ffd166' }); }
     if (p.ring > 0) text(ctx, '$', q.x + 22, q.y + 10 - (0.6 - p.ring) * 40, { size: 18, color: '#8f8' });
@@ -1019,8 +1023,41 @@ const R3D = (() => {
     });
     return out;
   }
+  // ——— Touch: what is under a finger? ——————————————————————————————————
+  // The floor point under a spot on the canvas, in the game's own 2D coordinates (the 3D view is a tilted camera, so a tap on a tall
+  // thing lands on the floor behind it).
+  function floorAt(cx, cy) {
+    if (!camera) return null;
+    camera.updateMatrixWorld();
+    const v = new THREE.Vector3(cx / W * 2 - 1, 1 - cy / H * 2, 0.5).unproject(camera);
+    const d = v.sub(camera.position);
+    if (Math.abs(d.y) < 1e-6) return null;
+    const t = -camera.position.y / d.y;
+    if (t <= 0) return null;
+    return { x: (camera.position.x + d.x * t) * 100 + 640, y: (camera.position.z + d.z * t) * 100 + 300 };
+  }
+  // The nearest thing worth walking to: a station (walk there and use it), a guest's spot (walk there and do the Guest action), or
+  // just the floor. Taps on the bar or the wells land on the floor *behind* them, so this looks at where things are drawn instead.
+  const LANE_MIN = LANE_Y0 + PLAYER_R, LANE_MAX = LANE_Y1 - PLAYER_R;
+  function pick(cx, cy, S) {
+    let best = null, bestD = 64;
+    const consider = (q, hit) => { const d = Math.hypot(q.x - cx, q.y - cy); if (d < bestD) { bestD = d; best = hit; } };
+    for (const s of S.stations) {
+      if (s.type === 'mat') {
+        const q = project(X(s.x + s.w / 2), 1.1, Z(GUEST_Y));
+        consider(q, { x: s.x + s.w / 2, y: LANE_MIN, use: 'alt' });
+      } else if (s.type !== 'counter') {
+        const q = project(X(s.x + s.w / 2), COUNTER_H + 0.1, stationZ(s));
+        const cy2 = s.y + s.h / 2;
+        consider(q, { x: s.x + s.w / 2, y: cy2 < LANE_Y0 ? LANE_MIN : cy2 > LANE_Y1 ? LANE_MAX : clamp(cy2, LANE_MIN, LANE_MAX), use: 'act' });
+      }
+    }
+    if (best) return best;
+    const g = floorAt(cx, cy);
+    return g ? { x: clamp(g.x, FLOOR.x0 + PLAYER_R, FLOOR.x1 - PLAYER_R), y: clamp(g.y, LANE_MIN, LANE_MAX), use: null } : null;
+  }
   const saveLayout = () => fetch('layout', { method: 'POST', body: JSON.stringify({ models: layout() }) }).then(r => r.ok);
-  return { frame, renderPreview, ready: modelsReady, camera: () => camera, layout, saveLayout, stats: () => renderer && ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, size: renderer.getSize(new THREE.Vector2()).toArray(), dpr: renderer.getPixelRatio() }) };
+  return { frame, renderPreview, ready: modelsReady, loaded: () => !!MODELS, floorAt, pick, camera: () => camera, layout, saveLayout, stats: () => renderer && ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, size: renderer.getSize(new THREE.Vector2()).toArray(), dpr: renderer.getPixelRatio() }) };
 })();
 
 // Without WebGL the game simply keeps drawing with the 2D renderer.

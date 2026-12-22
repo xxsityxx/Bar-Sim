@@ -66,7 +66,7 @@ function showTitle() {
       <button id="b-book">Recipe Book</button>
       <button id="b-how">How to Play</button>
     </div>
-    <p class="foot">Built on the Bar-Shift Academy curriculum · <a href="#" id="b-mute">Sound: on</a></p>
+    <p class="foot">Built on the Bar-Shift Academy curriculum · <a href="#" id="b-mute">Sound: on</a>${TouchUI.canFullscreen ? ' · <a href="#" id="b-full">Full screen</a>' : ''}</p>
   </div>`);
   on('b-continue', showHub);
   on('b-new', () => {
@@ -80,12 +80,20 @@ function showTitle() {
   on('b-how', showHowTo);
   const m = document.getElementById('b-mute');
   m.addEventListener('click', e => { e.preventDefault(); m.textContent = 'Sound: ' + (Sfx.toggleMute() ? 'off' : 'on'); });
+  const fsl = document.getElementById('b-full');
+  if (fsl) fsl.addEventListener('click', e => { e.preventDefault(); TouchUI.fullscreen(); });
 }
 
 function showHowTo() {
   show(`
   <div class="screen">
     <h1>How to Play</h1>
+    ${TouchUI.on ? `<div class="card"><h3>On a phone or tablet</h3><ul>
+      <li><b>Walk:</b> drag anywhere on the bar, or just <b>tap</b> where you want to go.</li>
+      <li><b>Use a station:</b> tap it (a well, the glass rack, the POS…). You walk over and its list opens. <b>Tap a row</b> to pick it; tap anywhere else to close the list.</li>
+      <li><b>USE</b> does the same as tapping the station you are standing at. <b>Hold it</b> at Tools to shake or stir.</li>
+      <li><b>GUEST</b> serves, clears a glass, checks ID or cuts off the guest in front of you. You can also tap the guest.</li>
+      <li><b>RUN</b> sprints while you hold it. <b>Book</b> opens the recipes and <b>Pause</b> stops the clock.</li></ul></div>` : ''}
     <div class="cols">
       <div class="card">
         <h3>Build the drink</h3>
@@ -169,15 +177,16 @@ function showBook(venueId, back) {
 function toggleShiftBook(S) {
   const el = document.getElementById('book');
   if (el.classList.contains('open')) { el.classList.remove('open'); el.innerHTML = ''; return; }
-  el.innerHTML = `<div class="bookhead">Recipe Book — the bar is still running! <span>Tab / Y to close</span></div>${menuBookHTML(S)}`;
+  el.innerHTML = `<div class="bookhead">Recipe Book — the bar is still running! <button id="book-x" class="bookx">Close</button></div>${menuBookHTML(S)}`;
   el.classList.add('open');
+  document.getElementById('book-x').addEventListener('click', closeShiftBook);
 }
 function closeShiftBook() { const el = document.getElementById('book'); el.classList.remove('open'); el.innerHTML = ''; }
 
 // ——— Crew / shift setup ——————————————————————————————————————————
 function crewRows(crew) {
   return crew.map((c, i) => `
-    <div class="crew-row" style="border-color:${PLAYER_COLORS[i]}">
+    <div class="crew-row crew-p${i}" style="border-color:${PLAYER_COLORS[i]}">
       <b style="color:${PLAYER_COLORS[i]}">P${i + 1}</b>
       <select data-p="${i}" class="role">
         ${i === 0 ? '' : `<option value="off" ${c.role === 'off' ? 'selected' : ''}>Not playing</option>`}
@@ -224,10 +233,10 @@ function showSetup({ mode }) {
         <span class="small">${open ? `Tips ×${df.tipMult}` : `Unlocks after ${df.careerShifts} shifts`}</span>
       </label>`;
     }).join('')}</div>
-    <h3>Crew <span class="small">— 1 to 4 players on this screen. Gamepads detected: <b id="padn">${Input.padCount()}</b></span></h3>
+    <h3 class="crew-h">Crew <span class="small">— 1 to 4 players on this screen. Gamepads detected: <b id="padn">${Input.padCount()}</b></span></h3>
     ${crewRows(crew)}
     <div class="opts">
-      ${career ? '' : `<label>Mode: <select id="team">
+      ${career ? '' : `<label class="setup-mode">Mode: <select id="team">
         <option value="coop" ${st.team === 'coop' ? 'selected' : ''}>Co-op — one crew</option>
         <option value="versus" ${st.team === 'versus' ? 'selected' : ''}>Sales Battle — most sales wins</option></select></label>`}
       <label><input type="checkbox" id="ai" ${(career ? d.aiBarback : st.ai) ? 'checked' : ''}> AI barback when no player is barbacking</label>
@@ -409,10 +418,12 @@ function showReport(R) {
 function showPause() {
   const el = document.getElementById('pause');
   el.innerHTML = `<div class="screen small-screen"><h1>Paused</h1>
-    <div class="menu"><button id="p-resume" class="primary">Resume</button><button id="p-book">Recipe Book</button><button id="p-quit">Quit Shift (no pay)</button></div></div>`;
+    <div class="menu"><button id="p-resume" class="primary">Resume</button><button id="p-book">Recipe Book</button><button id="p-sound">Sound: ${Sfx.isMuted() ? 'off' : 'on'}</button>${TouchUI.canFullscreen ? '<button id="p-full">Full screen</button>' : ''}<button id="p-quit">Quit Shift (no pay)</button></div></div>`;
   el.classList.add('open');
   on('p-resume', resume);
   on('p-book', () => { resume(); toggleShiftBook(Game.S); });
+  on('p-sound', () => { Sfx.toggleMute(); document.getElementById('p-sound').firstChild.textContent = 'Sound: ' + (Sfx.isMuted() ? 'off' : 'on'); });
+  on('p-full', () => TouchUI.fullscreen());
   on('p-quit', () => {
     el.classList.remove('open'); closeShiftBook();
     Game.paused = false; Game.S = null;
