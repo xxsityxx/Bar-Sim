@@ -11,9 +11,12 @@
 const TouchUI = (() => {
   const forced = /[?&]touch=1/.test(location.search);
   const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
-  // on: the controls are showing. k: how much bigger text and boxes are drawn on the canvas (a phone shrinks the 1280x720 view).
+  // on: the controls are showing. phone: a small screen, which gets the compact 2-well bar. unit: canvas units per real pixel.
+  // k and hudK: how much bigger text and boxes, and the scoreboard, are drawn on the canvas, which the screen then shrinks.
+  // gutter: canvas units kept clear on the right of a phone screen, where the buttons sit.
   // low: use lighter graphics. portrait: held sideways it is a different game, so it asks to be turned.
-  const T = { on: false, k: 1, low: coarse || forced };
+  const T = { on: false, k: 1, hudK: 1, unit: 1, phone: false, gutter: 0, low: coarse || forced };
+  const GUTTER_PX = 104, PHONE_PX = 600;
   const stick = { x: 0, y: 0 };
   const held = { act: false, alt: false, sprint: false };
   const once = { book: false, pause: false, left: false, act: false, alt: false, pickRow: null };
@@ -102,13 +105,14 @@ const TouchUI = (() => {
     if (p.panel) {
       const h = window.UIHits && UIHits.panel;
       if (h && q.x >= h.x && q.x <= h.x + h.w && q.y >= h.y && q.y <= h.y + h.h) {
-        const row = Math.floor((q.y - h.rowsY) / h.rowH);
-        if (row >= 0 && row < h.n) once.pickRow = row;
+        const i = h.cells.findIndex(c => q.x >= c.x && q.x <= c.x + c.w && q.y >= c.y && q.y <= c.y + c.h);
+        if (i >= 0) once.pickRow = i;
+        else if (q.y < h.cells[0].y) once.left = true;   // the title row, with its ✕
         return;
       }
       once.left = true;   // a tap outside the list closes it, and then counts as an ordinary tap (below)
     }
-    if (q.y < 46 * T.k + 2) return;   // the scoreboard
+    if (q.y < 46 * T.hudK + 2) return;   // the scoreboard
     const hit = typeof R3D !== 'undefined' ? R3D.pick(q.x, q.y, Game.S) : null;
     if (hit) target = { x: hit.x, y: hit.y, use: hit.use };
   }
@@ -157,19 +161,24 @@ const TouchUI = (() => {
   // ——— Switching on ———————————————————————————————————————————
   function enable() {
     if (T.on) return;
-    T.on = true; T.k = 1.55; T.low = true;
+    T.on = true; T.low = true;
     document.body.classList.add('touch');
     if (!base) { canvas = document.getElementById('game'); build(); attachField(); }
-    sizeHud();
+    window.dispatchEvent(new Event('resize'));   // main.js fits the canvas again, and calls measure()
   }
-  // The top-right buttons sit just under the scoreboard, which is drawn 46 canvas units tall.
-  function sizeHud() {
-    if (!canvas) return;
-    const r = canvas.getBoundingClientRect(), scale = r.height / H;
-    document.documentElement.style.setProperty('--hud-h', Math.round(46 * T.k * scale + 8) + 'px');
+  const isPhone = () => T.on && Math.min(window.innerWidth, window.innerHeight) < PHONE_PX;
+  // Called by main.js whenever the canvas changes size. scale: real pixels per canvas unit. Sizes are chosen so that the smallest
+  // text (10) comes out at about 10.5 real pixels, whatever the screen.
+  function measure(scale) {
+    if (!T.on) return;
+    const within = (v, a, b) => Math.max(a, Math.min(b, v));
+    T.phone = isPhone(); T.unit = 1 / scale;
+    T.k = within(1.05 / scale, 1, 2.4); T.hudK = within(0.82 / scale, 1, 1.9);
+    T.gutter = T.phone ? GUTTER_PX / scale : 0;
+    document.body.classList.toggle('phone', T.phone);
+    // The Book and Pause buttons sit just under the scoreboard, which is drawn 46 units tall.
+    document.documentElement.style.setProperty('--hud-h', Math.round(46 * T.hudK * scale + 6) + 'px');
   }
-  window.addEventListener('resize', sizeHud);
-  window.addEventListener('orientationchange', () => setTimeout(sizeHud, 250));
 
   // Fullscreen where the browser offers it (not on iPhone Safari), and landscape if it will let us.
   const canFull = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
@@ -189,7 +198,8 @@ const TouchUI = (() => {
   }
 
   return {
-    get on() { return T.on; }, get k() { return T.k; }, get low() { return T.low; },
+    get on() { return T.on; }, get k() { return T.k; }, get hudK() { return T.hudK; }, get unit() { return T.unit; }, get phone() { return T.phone; }, get gutter() { return T.gutter; },
+    measure, isPhone, get low() { return T.low; },
     input, takePick, takeGlobal, endFrame, reset, fullscreen, canFullscreen: canFull,
     debug: () => ({ target, dragging: !!field, stick: { x: stick.x, y: stick.y }, held: { ...held }, once: { ...once } }),
   };

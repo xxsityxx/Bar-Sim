@@ -1,15 +1,17 @@
 // Bar-Sim — one bar shift: layout, players, stations, drinks, guests, barback, scoring.
 'use strict';
 
-const W = 1280, H = 720;
+// The canvas is H tall and W wide. W is 1280 (16:9), except on a phone, where main.js widens it to fill the whole screen.
+let W = 1280;
+const H = 720;
 // Layout (y, top of screen to bottom): guests · bar top 60–130 · wells 130–212 · work lane 212–352 ·
 // back bar 352–446. Positions of people are their feet.
 const BAR_Y0 = 60, WELL_Y0 = 130, LANE_Y0 = 212, LANE_Y1 = 352, BACK_Y1 = 446, GUEST_Y = BAR_Y0 - 27;
-const FLOOR = { x0: 60, x1: 1220, y0: LANE_Y0, y1: LANE_Y1 };
+const FLOOR = { x0: 60, x1: 1220, y0: LANE_Y0, y1: LANE_Y1 };   // x0 and x1 are set by setLayout()
 // Each bartender's well, left to right, as [type, label, width], with the ice bin at its heart like a real
 // cocktail station. The POS, glassware, garnish, sink and washer live on the back bar.
 const WELL_LAYOUT = [['mixers', 'Juices', 58], ['ice', 'Ice', 56], ['gun', 'Soda', 38], ['bottles', 'Liquor', 60], ['mix', 'Tools', 38]];
-const WELLS = 4;
+let WELLS = 4;
 const SEATS = 8;
 const ICE_MAX = 30;
 const TOOL_CAP = 16;
@@ -18,12 +20,22 @@ const REACH = 30;
 const MIX_OVER = 1.75;   // shaking/stirring past this progress over-dilutes the drink
 const BASE_SPEED = 280;
 const PLAYER_COLORS = ['#e94f37', '#3a86ff', '#2ec4b6', '#ffbe0b'];
-const SOLID = [
-  { x: 0, y: 0, w: W, h: LANE_Y0 },                          // front bar + guest side
-  { x: 0, y: LANE_Y1, w: W, h: H - LANE_Y1 },                // well counter
-  { x: 0, y: LANE_Y0, w: 60, h: LANE_Y1 - LANE_Y0 },         // stockroom wall
-  { x: 1220, y: LANE_Y0, w: 60, h: LANE_Y1 - LANE_Y0 },      // right side counter
-];
+const SOLID = [];
+// Two bars: the full one with 4 wells, and a compact one for phones with 2 wells and one of each shared station, about half as
+// long, so the camera can come much closer. Both seat the same number of guests. Always centred on x = 640.
+function setLayout(compact) {
+  const half = compact ? 320 : 580;
+  WELLS = compact ? 2 : 4;
+  FLOOR.x0 = 640 - half; FLOOR.x1 = 640 + half;
+  SOLID.length = 0;
+  SOLID.push(
+    { x: -2000, y: 0, w: 6000, h: LANE_Y0 },                                       // front bar + guest side
+    { x: -2000, y: LANE_Y1, w: 6000, h: H - LANE_Y1 },                             // well counter
+    { x: FLOOR.x0 - 60, y: LANE_Y0, w: 60, h: LANE_Y1 - LANE_Y0 },                 // stockroom wall
+    { x: FLOOR.x1, y: LANE_Y0, w: 60, h: LANE_Y1 - LANE_Y0 },                      // right side counter
+  );
+}
+setLayout(false);
 
 const SHIRTS = ['#3a86ff', '#8338ec', '#ff006e', '#fb5607', '#2ec4b6', '#6a994e', '#e9c46a', '#264653', '#bc4749', '#f4f1de'];
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -110,13 +122,15 @@ function specLines(recipeId) {
 function createShift(cfg) {
   // cfg: { venueId, mode: 'career'|'training', team: 'coop'|'versus', roles: ['bartender'|'barback'...],
   //        aiBarback: bool, upgrades: {}, dayIndex, difficulty: 1–5 }
+  const compact = !!cfg.compact;
+  setLayout(compact);
   const venue = VENUES.find(v => v.id === cfg.venueId);
   const diff = DIFFICULTIES.find(d => d.id === cfg.difficulty) || DIFFICULTIES[2];
   const menu = shiftMenu(venue, diff.id);
   const vs = recipeStock(menu);
   const up = cfg.upgrades || {};
   const S = {
-    cfg, venue, vs, up, diff, menu,
+    cfg, venue, vs, up, diff, menu, compact,
     t: 0, length: ECONOMY.shiftSeconds,
     busy: DAY_BUSY[cfg.dayIndex == null ? 4 : cfg.dayIndex % 7],
     stations: [], players: [], customers: new Array(SEATS).fill(null),
@@ -159,19 +173,27 @@ function createShift(cfg) {
     let x = from + (to - from - items.reduce((a, i) => a + i[3], 0)) / 2;
     for (const [id, type, label, w] of items) { back(id, type, label, x, w, type === 'counter' ? { slot: null } : {}); x += w; }
   };
-  fill(FLOOR.x0, posX(0), [['c_b0', 'counter', 'Counter', 90]]);
-  fill(posX(0) + POS_W, posX(1), [['glass0', 'glassrack', 'Glasses', 120], ['garnish0', 'garnish', 'Garnish', 100]]);
-  fill(posX(1) + POS_W, posX(2), [['sink', 'sink', 'Sink', 110], ['washer', 'washer', 'Washer', 110]]);
-  fill(posX(2) + POS_W, posX(3), [['garnish1', 'garnish', 'Garnish', 100], ['glass1', 'glassrack', 'Glasses', 120]]);
-  fill(posX(3) + POS_W, FLOOR.x1, [['c_b1', 'counter', 'Counter', 90]]);
+  if (compact) {
+    fill(FLOOR.x0, posX(0), [['glass0', 'glassrack', 'Glasses', 120]]);
+    fill(posX(0) + POS_W, posX(1), [['sink', 'sink', 'Sink', 110], ['washer', 'washer', 'Washer', 110]]);
+    fill(posX(1) + POS_W, FLOOR.x1, [['garnish0', 'garnish', 'Garnish', 100]]);
+  } else {
+    fill(FLOOR.x0, posX(0), [['c_b0', 'counter', 'Counter', 90]]);
+    fill(posX(0) + POS_W, posX(1), [['glass0', 'glassrack', 'Glasses', 120], ['garnish0', 'garnish', 'Garnish', 100]]);
+    fill(posX(1) + POS_W, posX(2), [['sink', 'sink', 'Sink', 110], ['washer', 'washer', 'Washer', 110]]);
+    fill(posX(2) + POS_W, posX(3), [['garnish1', 'garnish', 'Garnish', 100], ['glass1', 'glassrack', 'Glasses', 120]]);
+    fill(posX(3) + POS_W, FLOOR.x1, [['c_b1', 'counter', 'Counter', 90]]);
+  }
 
-  S.stations.push({ id: 'stock', type: 'stock', label: 'Stockroom', x: 0, y: LANE_Y0 + 4, w: 60, h: 84 });
-  S.stations.push({ id: 'c_left', type: 'counter', label: 'Counter', x: 0, y: LANE_Y0 + 92, w: 60, h: 46, slot: null });
-  S.stations.push({ id: 'c_r0', type: 'counter', label: 'Counter', x: 1220, y: LANE_Y0 + 4, w: 60, h: 64, slot: null });
-  S.stations.push({ id: 'c_r1', type: 'counter', label: 'Counter', x: 1220, y: LANE_Y0 + 72, w: 60, h: 64, slot: null });
+  S.stations.push({ id: 'stock', type: 'stock', label: 'Stockroom', x: FLOOR.x0 - 60, y: LANE_Y0 + 4, w: 60, h: 84 });
+  S.stations.push({ id: 'c_left', type: 'counter', label: 'Counter', x: FLOOR.x0 - 60, y: LANE_Y0 + 92, w: 60, h: 46, slot: null });
+  S.stations.push({ id: 'c_r0', type: 'counter', label: 'Counter', x: FLOOR.x1, y: LANE_Y0 + 4, w: 60, h: 64, slot: null });
+  S.stations.push({ id: 'c_r1', type: 'counter', label: 'Counter', x: FLOOR.x1, y: LANE_Y0 + 72, w: 60, h: 64, slot: null });
+  // On the compact bar the guests also use the ends of the bar top, so eight of them still have elbow room.
+  const over = compact ? 50 : 0, seatW = (FLOOR.x1 - FLOOR.x0 + over * 2) / SEATS, matW = Math.min(100, seatW - 8);
   for (let i = 0; i < SEATS; i++) {
-    const cx = FLOOR.x0 + (FLOOR.x1 - FLOOR.x0) / SEATS * (i + 0.5);
-    S.stations.push({ id: 'mat' + i, type: 'mat', label: 'Seat ' + (i + 1), seat: i, x: cx - 50, y: BAR_Y0 + 6, w: 100, h: 58, slot: null });
+    const cx = FLOOR.x0 - over + seatW * (i + 0.5);
+    S.stations.push({ id: 'mat' + i, type: 'mat', label: 'Seat ' + (i + 1), seat: i, x: cx - matW / 2, y: BAR_Y0 + 6, w: matW, h: 58, slot: null });
   }
   S.byType = t => S.stations.find(st => st.type === t);
 
@@ -179,7 +201,7 @@ function createShift(cfg) {
   const roles = cfg.roles && cfg.roles.length ? cfg.roles : ['bartender'];
   let nextWell = 0;
   roles.forEach((role, i) => {
-    const p = makePlayer(i, role, 100, (LANE_Y0 + LANE_Y1) / 2);
+    const p = makePlayer(i, role, FLOOR.x0 + 40, (LANE_Y0 + LANE_Y1) / 2);
     if (role === 'bartender' && nextWell < WELLS) {
       const span = S.wellSpans[nextWell];
       p.well = nextWell; p.x = (span.x0 + span.x1) / 2;
@@ -189,7 +211,7 @@ function createShift(cfg) {
     S.players.push(p);
   });
   if (cfg.aiBarback && !roles.includes('barback')) {
-    const ai = makePlayer(roles.length, 'barback', 100, LANE_Y1 - 40);
+    const ai = makePlayer(roles.length, 'barback', FLOOR.x0 + 40, LANE_Y1 - 40);
     ai.ai = { task: null, wait: 0 }; ai.name = 'Barback'; ai.color = '#9aa0a6';
     S.players.push(ai);
   }
@@ -304,7 +326,7 @@ function callCops(S, p) {
   p.arrest = true;
   const ys = [LANE_Y0 + 40, LANE_Y1 - 30, (LANE_Y0 + LANE_Y1) / 2];
   const cops = [0, 1, 2].map(i => {
-    const fromX = i === 1 ? W + 50 : -50 - i * 30;
+    const fromX = i === 1 ? FLOOR.x1 + 110 : FLOOR.x0 - 110 - i * 30;
     return { x: fromX, y: ys[i], fromX, fromY: ys[i], look: Object.assign(randomLook(), { head: 'police', eyes: 'none', ears: 'none' }), walk: 0, angle: i * 2.1 };
   });
   S.copEvents.push({ p, phase: 'enter', t: 0, x: p.x, y: p.y, cops, hit: 0 });
@@ -884,7 +906,7 @@ function updateAI(S, p, dt) {
   let target = null;
   if (task.type === 'idle') {
     task.t -= dt;
-    const [mx, my] = aiSteer(p, 110, (LANE_Y0 + LANE_Y1) / 2);
+    const [mx, my] = aiSteer(p, FLOOR.x0 + 50, (LANE_Y0 + LANE_Y1) / 2);
     move(S, p, mx * 0.5, my * 0.5, false, dt);
     if (task.t <= 0) ai.task = null;
     return;

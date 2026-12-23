@@ -142,14 +142,22 @@ body.touch.in-shift.book-open #touch, body.touch.in-shift.paused #touch { displa
 .tc-btn { border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 15px; }
 .tc-btn small { font-size: 9px; font-weight: normal; letter-spacing: 0; opacity: .85; margin-top: 1px; }
 .tc-btn.down, .tc-mini.down { background: rgba(233, 79, 55, .9); border-color: #fff; transform: scale(.94); }
-.tc-act { width: 84px; height: 84px; right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); background: rgba(233, 79, 55, .78); font-size: 17px; }
-.tc-alt { width: 64px; height: 64px; right: calc(108px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); font-size: 13px; }
-.tc-run { width: 64px; height: 64px; right: calc(24px + env(safe-area-inset-right)); bottom: calc(108px + env(safe-area-inset-bottom)); font-size: 13px; }
-.tc-mini { top: var(--hud-h, 44px); right: calc(8px + env(safe-area-inset-right)); width: 58px; height: 34px; border-radius: 17px; font-size: 12px; }
-.tc-book { right: calc(72px + env(safe-area-inset-right)); }
+.tc-act { width: 84px; height: 84px; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); background: rgba(233, 79, 55, .78); font-size: 17px; }
+.tc-alt { width: 64px; height: 64px; right: 108px; bottom: calc(14px + env(safe-area-inset-bottom)); font-size: 13px; }
+.tc-run { width: 64px; height: 64px; right: 24px; bottom: calc(108px + env(safe-area-inset-bottom)); font-size: 13px; }
+.tc-mini { top: var(--hud-h, 44px); right: 8px; width: 58px; height: 34px; border-radius: 17px; font-size: 12px; }
+.tc-book { right: 72px; }
 #rotate { display: none; position: fixed; inset: 0; z-index: 30; align-items: center; justify-content: center; text-align: center; background: rgba(12, 8, 16, .96); color: var(--text); }
 #rotate b { display: block; font-size: 22px; margin-bottom: 6px; }
 #rotate span { color: var(--muted); }
+/* On a phone the bar is drawn clear of a strip down the right-hand side, and every button lives in it. */
+body.touch #stage { left: env(safe-area-inset-left); right: env(safe-area-inset-right); }
+body.phone .tc-act { width: 88px; height: 88px; right: 8px; bottom: 10px; }
+body.phone .tc-alt, body.phone .tc-run { width: 62px; height: 62px; right: 21px; }
+body.phone .tc-alt { bottom: 106px; }
+body.phone .tc-run { bottom: 176px; }
+body.phone #touch .tc-mini { width: 46px; height: 36px; min-height: 36px; right: 4px; font-size: 11px; letter-spacing: 0; border-radius: 12px; }
+body.phone #touch .tc-book { right: 54px; }
 @media (orientation: portrait) { body.touch.in-shift #rotate { display: flex; } }
 #book .bookx { float: right; margin: -4px 0 0 8px; padding: 4px 12px; font-size: 14px; }
 

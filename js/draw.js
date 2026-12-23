@@ -28,7 +28,10 @@ function ellipse(ctx, x, y, rx, ry, rot = 0) { ctx.beginPath(); ctx.ellipse(x, y
 // its text is not made bigger twice.
 let _noK = 0;
 const K = () => (_noK || typeof TouchUI === 'undefined' || !TouchUI.on ? 1 : TouchUI.k);
-// Where the drink list was drawn this frame, so a tap can pick a row (touch.js).
+// The scoreboard grows less than the rest, or it would eat the top of a phone screen.
+const hudK = () => (typeof TouchUI !== 'undefined' && TouchUI.on ? TouchUI.hudK : 1);
+const hudHeight = () => 46 * hudK();
+// Where the drink list was drawn this frame, so a tap can pick an item (touch.js): { x, y, w, h, cells: [{ x, y, w, h }] }.
 window.UIHits = { panel: null };
 
 function text(ctx, str, x, y, { size = 14, color = '#fff', align = 'center', weight = 'bold', outline = 'rgba(20,12,24,0.85)', base = 'middle', max } = {}) {
@@ -306,18 +309,107 @@ function drawTicket(ctx, S, c, cx, time, ty) {
   }
 }
 
+// The phone's order ticket: as wide as one guest's share of the bar, with the drink's name on up to two lines and the patience bar.
+// bottom: the ticket's lower edge. lit: this guest's recipe is the one on the scoreboard (training).
+function drawSmallTicket(ctx, S, c, cx, time, bottom, w, lit) {
+  const k = K(), waiting = c.state === 'waiting', name = RECIPES[c.order].name;
+  const unrung = S.players.some(p => p.unrung.some(u => u.cust === c));
+  if (!waiting && !unrung) return;   // enjoying their drink: nothing to tell you
+  const words = (waiting ? name : 'RING IT IN').split(' ');
+  // Break the name where the two lines come out most even.
+  let lines = [words.join(' ')];
+  ctx.font = `bold ${11 * k}px ${FONT}`;
+  if (words.length > 1 && ctx.measureText(lines[0]).width > w - 10) {
+    let best = 1e9;
+    for (let i = 1; i < words.length; i++) {
+      const a = words.slice(0, i).join(' '), b = words.slice(i).join(' '), m = Math.max(ctx.measureText(a).width, ctx.measureText(b).width);
+      if (m < best) { best = m; lines = [a, b]; }
+    }
+  }
+  const lh = 12.5 * k, bar = waiting ? 8 * k : 0, h = lines.length * lh + bar + 6 * k, x = clamp(cx - w / 2, 2, W - w - 2), y = bottom - h, mx = x + w / 2;
+  rr(ctx, x, y, w, h, 5 * k); ink(ctx, waiting ? '#fffdf4' : '#ffd166', lit ? 5 : 2, lit ? '#e94f37' : INK);
+  lines.forEach((l, i) => text(ctx, l, mx, y + 3 * k + lh * (i + 0.5), { size: 11, color: '#222', outline: null, max: w - 8 }));
+  if (waiting) {
+    const ratio = clamp(c.patience / c.maxPatience, 0, 1), by = y + h - 8.5 * k;
+    rr(ctx, x + 6, by, w - 12, 5.5 * k, 3); ink(ctx, '#ddd', 1);
+    rr(ctx, x + 6, by, (w - 12) * ratio, 5.5 * k, 3); ctx.fillStyle = ratio > 0.5 ? '#2ec4b6' : ratio > 0.2 ? '#ffbe0b' : '#e63946'; ctx.fill();
+    const flag = c.idChecked && c.age < 21 ? ['UNDER 21', '#e63946'] : c.drunk ? ['DRUNK', '#9b2226'] : c.looksYoung && !c.idChecked ? ['ID?', Math.floor(time * 3) % 2 ? '#e09f3e' : '#c77d1a'] : c.idChecked ? ['ID ✓', '#2a9d8f'] : null;
+    if (flag) {
+      ctx.font = `bold ${10 * k}px ${FONT}`;
+      const fw = Math.min(w, ctx.measureText(flag[0]).width + 10 * k);
+      rr(ctx, mx - fw / 2, bottom + 2, fw, 14 * k, 5 * k); ink(ctx, flag[1], 1.5);
+      text(ctx, flag[0], mx, bottom + 2 + 7 * k, { size: 10, outline: null, max: fw - 6 });
+    }
+  }
+}
+// Training on a phone shows one recipe at a time, on the scoreboard: the guest you last stood in front of, or whoever has waited
+// longest. While you are holding something it stays on the same guest, so it does not change as you walk along the bar mid-drink.
+function specGuest(S) {
+  const p = S.players.find(q => !q.ai), waiting = c => !!c && c.state === 'waiting' && S.customers[c.seat] === c;
+  const front = p && p.guest && S.customers[p.guest.seat];
+  if (waiting(front) && !(p.held && waiting(S.specFor))) S.specFor = front;
+  if (!waiting(S.specFor)) S.specFor = S.customers.filter(waiting).sort((a, b) => a.patience - b.patience)[0] || null;
+  return S.specFor;
+}
+
 // ——— Panels ———————————————————————————————————————————————————————
+// What one item of the list says: its name, its colour, and a note (how much is left, or that it is already in the drink).
+function panelItem(S, p, s, id) {
+  if (s.type === 'glassrack') return { name: GLASSES[id].name, color: '#cfe8ff', note: `${S.glasses[id]} clean`, noteCol: S.glasses[id] ? '#aaa' : '#f66' };
+  if (s.type === 'mix') return { name: id === 'tin' ? 'Shaker Tin' : 'Mixing Glass', color: '#b9c2c9', note: id === 'tin' ? 'to shake' : 'to stir', noteCol: '#aaa' };
+  if (s.type === 'garnish') return { name: GARNISHES[id].name, color: GARNISHES[id].color, note: `×${S.garnish[id]}`, noteCol: S.garnish[id] ? '#aaa' : '#f66' };
+  if (s.type === 'stock') return { name: SUPPLIES[id].name, color: SUPPLIES[id].color, note: '→ ' + SUPPLIES[id].target, noteCol: '#aaa' };
+  const ing = INGREDIENTS[id], out = { name: ing.name, color: ing.color, note: '', noteCol: '#aaa' };
+  if (ing.bottle) { const lv = S.wells[s.well].ings[id]; out.note = ing.unit === 'oz' ? `${lv.toFixed(1)} oz left` : `${Math.floor(lv)} left`; if (lv <= ing.bottle * 0.15) out.noteCol = '#f66'; }
+  if (p.held && p.held.contents && p.held.contents[id]) { out.note = '✓ added'; out.noteCol = '#8f8'; }
+  return out;
+}
+
+// The list on a touch screen: finger-sized tiles in one to three columns. px is how many canvas units make one real pixel.
+function drawTiles(ctx, S, p) {
+  const pn = p.panel, s = pn.station, n = pn.items.length, px = TouchUI.unit;
+  const cols = n > 10 ? 3 : n > 3 ? 2 : 1, rows = Math.ceil(n / cols), gap = 6 * px, pad = 8 * px, head = 30 * px;
+  const contents = isVessel(p.held) ? Object.entries(p.held.contents).filter(([, a]) => a > 0.01) : [], foot = contents.length ? 18 * px : 0;
+  const top = hudHeight() + 4, roomW = W - TouchUI.gutter - 12;
+  const ch = Math.min(46 * px, (H - top - 6 - head - foot - pad - gap * (rows - 1)) / rows);
+  // Beside the player, on the side with more room. A well's list goes beside the whole well, so the next stop (ice, soda) is one tap.
+  const x0 = p.span ? p.span.x0 - 6 * px : p.x - 34 * px, x1 = p.span ? p.span.x1 + 6 * px : p.x + 34 * px;
+  const fits = space => (space - pad * 2 - gap * (cols - 1)) / cols, beside = Math.max(6 + roomW - x1, x0 - 6);
+  const cw = Math.min((cols === 1 ? 210 : 168) * px, fits(roomW), Math.max(fits(beside), 122 * px));
+  const w = cw * cols + gap * (cols - 1) + pad * 2, h = head + rows * ch + (rows - 1) * gap + foot + pad;
+  const x = clamp(6 + roomW - x1 >= x0 ? x1 : x0 - w, 6, Math.max(6, 6 + roomW - w));
+  // Under the order tickets when it fits there; a well's short list then leaves the back bar in view too.
+  const y = clamp(p.span ? top + 46 * px : p.y - h * 0.6, top, Math.max(top, H - h - 6));
+  const label = (str, tx, ty, size, o = {}) => { _noK++; text(ctx, str, tx, ty, Object.assign({ size: size * px, outline: null, align: 'left' }, o)); _noK--; };
+  rr(ctx, x, y, w, h, 12 * px); ink(ctx, 'rgba(24,18,30,0.97)', 4, p.color);
+  const straining = s.type === 'glassrack' && p.held && p.held.kind !== 'glass';
+  label(straining ? 'Strain into…' : s.type === 'stock' ? 'Grab supplies' : s.label, x + pad, y + head / 2, 14, { color: '#ffd166' });
+  label('✕', x + w - pad - 6 * px, y + head / 2, 16, { align: 'center', color: '#fff' });
+  const cells = [];
+  pn.items.forEach((id, i) => {
+    const cx = x + pad + (i % cols) * (cw + gap), cy = y + head + Math.floor(i / cols) * (ch + gap), it = panelItem(S, p, s, id);
+    cells.push({ x: cx, y: cy, w: cw, h: ch });
+    rr(ctx, cx, cy, cw, ch, 8 * px); ink(ctx, it.noteCol === '#8f8' ? 'rgba(46,196,182,0.28)' : 'rgba(255,255,255,0.10)', 1.5, 'rgba(255,255,255,0.28)');
+    rr(ctx, cx + 7 * px, cy + ch / 2 - 9 * px, 18 * px, 18 * px, 5 * px); ink(ctx, it.color, 2);
+    const tx = cx + 32 * px, max = cw - 38 * px;
+    label(it.name, tx, cy + ch * (it.note ? 0.36 : 0.5), 14, { max });
+    if (it.note) label(it.note, tx, cy + ch * 0.74, 10.5, { color: it.noteCol, weight: 'normal', max });
+  });
+  if (foot) label('In: ' + contents.map(([id]) => INGREDIENTS[id].name).join(' · '), x + pad, y + h - foot / 2 - 2 * px, 11, { color: '#cde', weight: 'normal', max: w - pad * 2 });
+  window.UIHits.panel = { x, y, w, h, cells };
+  if (p.pour) bubble(ctx, `+ ${INGREDIENTS[p.pour.id].name}`, x + w / 2, y - 6 > top + 40 ? y - 6 : y + head, '#2ec4b6', '#fff', 14);
+}
+
 function drawPanel(ctx, S, p) {
   const pn = p.panel; if (!pn) return;
+  if (typeof TouchUI !== 'undefined' && TouchUI.on) { drawTiles(ctx, S, p); return; }
   const k = K();
   const s = pn.station;
   const rowH = 19 * k, w = 240 * k;
   const header = s.type === 'stock' ? 'Grab supplies' : s.label;
   const well = S.wells[s.well];
-  const touch = k > 1;
   const straining = s.type === 'glassrack' && p.held && p.held.kind !== 'glass';
-  const hint = touch ? (straining ? 'Tap to strain into this glass' : s.type === 'glassrack' || s.type === 'mix' || s.type === 'stock' ? 'Tap to take' : s.type === 'garnish' ? 'Tap to garnish' : 'Tap to add')
-    : (straining ? 'Press to strain into this glass' : s.type === 'glassrack' || s.type === 'mix' || s.type === 'stock' ? 'Press to take' : s.type === 'garnish' ? 'Press to garnish' : 'Press to add');
+  const hint = straining ? 'Press to strain into this glass' : s.type === 'glassrack' || s.type === 'mix' || s.type === 'stock' ? 'Press to take' : s.type === 'garnish' ? 'Press to garnish' : 'Press to add';
   const contents = isVessel(p.held) ? Object.entries(p.held.contents).filter(([, a]) => a > 0.01) : [];
   const h = (30 + 22) * k + pn.items.length * rowH + (contents.length ? 16 * k : 0);
   // Sit beside the player so the bar stays visible.
@@ -326,7 +418,6 @@ function drawPanel(ctx, S, p) {
   const y = clamp(p.y - 60 * k - h / 2, top, Math.max(top, H - h - 6));
   rr(ctx, x, y, w, h, 10 * k); ink(ctx, 'rgba(24,18,30,0.95)', 3, p.color);
   text(ctx, `${p.name} · ${header}`, x + 10 * k, y + 14 * k, { size: 12, align: 'left', color: p.color, outline: null });
-  window.UIHits.panel = { x, y, w, h, rowsY: y + 26 * k, rowH, n: pn.items.length };   // where a tap picks a row (touch.js)
   pn.items.forEach((id, i) => {
     const ry = y + 26 * k + i * rowH;
     if (i === pn.sel) { rr(ctx, x + 4 * k, ry, w - 8 * k, rowH, 5 * k); ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fill(); }
@@ -350,7 +441,7 @@ function drawPanel(ctx, S, p) {
     text(ctx, str, x + 10 * k, fy + 6 * k, { size: 10, align: 'left', outline: null, color: '#cde', weight: 'normal', max: w - 20 * k });
     fy += 16 * k;
   }
-  text(ctx, touch ? `${hint} · tap outside to close` : `${hint} · ←/→ close`, x + w / 2, fy + 8 * k, { size: 10, outline: null, color: '#999', weight: 'normal', max: w - 12 * k });
+  text(ctx, `${hint} · ←/→ close`, x + w / 2, fy + 8 * k, { size: 10, outline: null, color: '#999', weight: 'normal', max: w - 12 * k });
   if (p.pour) {
     bubble(ctx, `+ ${INGREDIENTS[p.pour.id].name}`, p.x, p.y - 136 * k, '#2ec4b6', '#fff', 14);
   }
@@ -365,11 +456,16 @@ function clockStr(S) {
 
 function drawHUD(ctx, S, time) {
   // Laid out as if the canvas were Wl wide, then drawn k times bigger (text inside is not scaled a second time).
-  const k = K(), Wl = W / k, touch = k > 1;
+  const k = hudK(), Wl = W / k, touch = typeof TouchUI !== 'undefined' && TouchUI.on;
   ctx.save(); ctx.scale(k, k); _noK++;
   ctx.fillStyle = 'rgba(14,10,18,0.92)'; ctx.fillRect(0, 0, Wl, 46);
   ctx.fillStyle = S.venue.pal.accent; ctx.fillRect(0, 44, Wl, 2);
-  text(ctx, S.venue.name, 14, touch ? 23 : 15, { size: 16, align: 'left', color: S.venue.pal.accent });
+  const spec = S.compact && S.cfg.mode === 'training' ? specGuest(S) : null;
+  if (spec) {   // a phone in training: the recipe to make goes where the bar's name was
+    const sp = specLines(spec.order), max = Wl / 2 - 95;
+    text(ctx, `${RECIPES[spec.order].name}: ${sp.glass.split(' or ')[0]} · ${sp.ice} · ${sp.method}`, 12, 14, { size: 13, align: 'left', color: '#ffd166', max });
+    text(ctx, `${sp.ings.join(', ')} · garnish: ${sp.garnish}`, 12, 33, { size: 12.5, align: 'left', color: '#fff', weight: 'normal', max });
+  } else text(ctx, S.venue.name, 14, touch ? 23 : 15, { size: 16, align: 'left', color: S.venue.pal.accent });
   if (!touch) {
     const sub = `${S.venue.culture} · ${S.diff.name} (${S.menu.length} drinks) · ${S.cfg.mode === 'training' ? 'Training' : DAYS[(S.cfg.dayIndex || 0) % 7]}${isVersus(S) ? ' · SALES BATTLE' : ''}`;
     text(ctx, sub, 14, 34, { size: 11, align: 'left', color: '#bbb', weight: 'normal' });
@@ -408,7 +504,7 @@ function drawHUD(ctx, S, time) {
     for (let i = items.length - 1; i >= 0; i--) {
       const [key, v, c] = items[i];
       text(ctx, v, x, 16, { size: 15, align: 'right', color: c });
-      text(ctx, key, x, 34, { size: 10, align: 'right', color: '#999', weight: 'normal' });
+      text(ctx, key, x, 34, { size: touch ? 12 : 10, align: 'right', color: '#999', weight: 'normal' });
       x -= step;
     }
   }

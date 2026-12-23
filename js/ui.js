@@ -90,7 +90,7 @@ function showHowTo() {
     <h1>How to Play</h1>
     ${TouchUI.on ? `<div class="card"><h3>On a phone or tablet</h3><ul>
       <li><b>Walk:</b> drag anywhere on the bar, or just <b>tap</b> where you want to go.</li>
-      <li><b>Use a station:</b> tap it (a well, the glass rack, the POS…). You walk over and its list opens. <b>Tap a row</b> to pick it; tap anywhere else to close the list.</li>
+      <li><b>Use a station:</b> tap it (a well, the glass rack, the POS…). You walk over and its list opens. <b>Tap an item</b> to pick it; tap anywhere else to close the list.</li>
       <li><b>USE</b> does the same as tapping the station you are standing at. <b>Hold it</b> at Tools to shake or stir.</li>
       <li><b>GUEST</b> serves, clears a glass, checks ID or cuts off the guest in front of you. You can also tap the guest.</li>
       <li><b>RUN</b> sprints while you hold it. <b>Book</b> opens the recipes and <b>Pause</b> stops the clock.</li></ul></div>` : ''}

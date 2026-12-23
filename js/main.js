@@ -6,12 +6,18 @@ const Game = { state: 'menu', S: null, paused: false, lastCfg: null, setup: null
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 
+// Fits the canvas to the screen. It is 16:9 with black bars, except on a phone, where it widens to use the whole screen.
 function fit() {
-  const s = Math.min(window.innerWidth / W, window.innerHeight / H);
+  const st = document.getElementById('stage'), sw = st.clientWidth, sh = st.clientHeight;
+  const wide = TouchUI.isPhone() ? clamp(Math.round(H * sw / sh), 1280, 1900) : 1280;
+  if (wide !== W || canvas.width !== wide) { W = wide; canvas.width = wide; }
+  const s = Math.min(sw / W, sh / H);
   canvas.style.width = W * s + 'px';
   canvas.style.height = H * s + 'px';
+  TouchUI.measure(s);
 }
 window.addEventListener('resize', fit);
+window.addEventListener('orientationchange', () => setTimeout(fit, 250));
 fit();
 
 function startShift(cfg) {
@@ -20,7 +26,7 @@ function startShift(cfg) {
   hide();
   closeShiftBook();
   Game.lastCfg = cfg;
-  Game.S = createShift(cfg);
+  Game.S = createShift(Object.assign({}, cfg, { compact: TouchUI.phone }));   // a phone gets the 2-well bar
   Game.state = 'shift';
   Game.paused = false;
   Input.setSolo(cfg.roles.length === 1);
@@ -46,7 +52,7 @@ window.addEventListener('blur', autoPause);
 
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
   Game.time += dt;
   // The touch controls only show during a shift, and a shift needs the phone sideways.

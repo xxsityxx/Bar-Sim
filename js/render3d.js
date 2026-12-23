@@ -455,22 +455,24 @@ const R3D = (() => {
     const wood = { barTop: woodMat(P.top, 41), backTop: woodMat(P.top, 3), barDie: woodMat(P.counter, 9), barPanel: shade(P.counter, 0.08) };
     const span = (y0, y1) => [Z(y1) - Z(y0), (Z(y0) + Z(y1)) / 2];
     const [fd, fz] = span(BAR_Y0, WELL_Y0), [ud, uz] = span(WELL_Y0, LANE_Y0), [wd, wz] = span(LANE_Y1, BACK_Y1), [ld, lz] = span(LANE_Y0, LANE_Y1);
-    scene.add(asset('bar_counter', { roles: wood, pos: [0, 0, fz] }));
-    addBox(13.4, WELL_H, ud, 0, WELL_H / 2, uz, P.counter, { mat: wood.barDie });
-    scene.add(asset('back_counter', { roles: wood, pos: [0, 0, wz] }));
-    scene.add(asset('side_return', { roles: wood, pos: [-6.1, 0, lz] }));
-    scene.add(asset('side_return', { roles: wood, pos: [6.1, 0, lz], rot: [0, Math.PI, 0] }));
+    // The counter models are as long as the full bar (13.4); the compact bar uses them shortened.
+    const len = (FLOOR.x1 - FLOOR.x0) / 100 + 1.8, k = len / 13.4;
+    scene.add(asset('bar_counter', { roles: wood, pos: [0, 0, fz], scale: [k, 1, 1] }));
+    addBox(len, WELL_H, ud, 0, WELL_H / 2, uz, P.counter, { mat: wood.barDie });
+    scene.add(asset('back_counter', { roles: wood, pos: [0, 0, wz], scale: [k, 1, 1] }));
+    scene.add(asset('side_return', { roles: wood, pos: [X(FLOOR.x0) - 0.3, 0, lz] }));
+    scene.add(asset('side_return', { roles: wood, pos: [X(FLOOR.x1) + 0.3, 0, lz], rot: [0, Math.PI, 0] }));
 
     // Liquor bottles along the back counter's riser.
     const riserZ = Z(BACK_Y1) - 0.11;
     const cols = ['#c0712a', '#e3f1f6', '#c8102e', '#3d8e93', '#6b3a16', '#f26a1b', '#d4af37', '#7a2617', '#9ad35a'];
     const shapes = ['decor_tall', 'decor_square', 'decor_round', 'decor_squat', 'decor_slim'], placed = shapes.map(() => ({ m: [], c: [] }));
-    for (let i = 0; i < 62; i++) {
-      const h = 0.85 + hash(i) * 0.3, k = placed[i % shapes.length];
-      k.m.push(new THREE.Matrix4().makeScale(1, h, 1).setPosition(-6.25 + i * 0.205, COUNTER_H + 0.06, riserZ));
-      k.c.push(new THREE.Color(cols[i * 5 % 9]));
+    for (let i = 0; i < (S.compact ? 0 : 62); i++) {   // a phone goes without: they would hide the station names
+      const h = 0.85 + hash(i) * 0.3, row = placed[i % shapes.length];
+      row.m.push(new THREE.Matrix4().makeScale(1, h, 1).setPosition(-6.25 + i * 0.205, COUNTER_H + 0.06, riserZ));
+      row.c.push(new THREE.Color(cols[i * 5 % 9]));
     }
-    shapes.forEach((name, i) => instancedAsset(name, placed[i].m, placed[i].c).forEach(m => scene.add(m)));
+    if (!S.compact) shapes.forEach((name, i) => instancedAsset(name, placed[i].m, placed[i].c).forEach(m => scene.add(m)));
 
     // Stainless: a well unit per bartender, and a steel run under each back-bar station.
     S.wellSpans.forEach(sp => scene.add(asset('well_body', { pos: [X((sp.x0 + sp.x1) / 2), 0, WELL_Z], rot: [0, Math.PI, 0] })));
@@ -490,8 +492,9 @@ const R3D = (() => {
       m.rotation.x = -Math.PI / 2; m.position.set(x, 0, z); m.receiveShadow = true; scene.add(m); return m;
     };
     const laneTex = woodTexture(P.floor, 11); laneTex.repeat.set(4, 2);
-    plane(12, ld + 0.1, 0, lz, P.floor, laneTex);
-    scene.add(asset('lane_mat', { pos: [0, 0.002, lz], shadow: false }));
+    const lane = (FLOOR.x1 - FLOOR.x0) / 100;
+    plane(lane + 0.4, ld + 0.1, 0, lz, P.floor, laneTex);
+    scene.add(asset('lane_mat', { pos: [0, 0.002, lz], scale: [lane / 11.6, 1, 1], shadow: false }));
     const guestTex = woodTexture(P.guest, 15); guestTex.repeat.set(4, 3);
     plane(30, 5, 0, wallZ + 2.5, P.guest, guestTex);
     plane(30, 8, 0, Z(BACK_Y1) + 4, shade(P.counter, -0.15));
@@ -528,7 +531,7 @@ const R3D = (() => {
     const add = m => { g.add(m); return m; };
     switch (s.type) {
       case 'mat': {
-        add(asset('bar_mat', { roles: { mat: S.venue.pal.mat }, shadow: false }));
+        add(asset('bar_mat', { roles: { mat: S.venue.pal.mat }, shadow: false, scale: [s.w / 100, 1, 1] }));
         view.holder.position.y = 0.024; break;
       }
       case 'counter': {
@@ -537,7 +540,7 @@ const R3D = (() => {
       }
       case 'stock': {
         const P = S.venue.pal;
-        scene.add(asset('stock_door', { roles: { barDie: woodMat(P.counter, 9), barPanel: shade(P.counter, 0.08) }, pos: [-5.82, 0, Z(s.y + s.h / 2)], rot: [0, Math.PI, 0] }));
+        scene.add(asset('stock_door', { roles: { barDie: woodMat(P.counter, 9), barPanel: shade(P.counter, 0.08) }, pos: [X(s.x + 58), 0, Z(s.y + s.h / 2)], rot: [0, Math.PI, 0] }));
         break;
       }
       case 'ice': {
@@ -670,7 +673,7 @@ const R3D = (() => {
     const canvas = document.getElementById('game3d');
     const low = typeof TouchUI !== 'undefined' && TouchUI.low;   // a phone or tablet: lighter graphics
     renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.5 : 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = low ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 80);
@@ -683,6 +686,28 @@ const R3D = (() => {
     if (size.x !== w || size.y !== h) renderer.setSize(w, h, true);
   }
 
+  // Fits the view to the canvas. The full bar keeps its fixed framing; the compact bar (phones) is zoomed until it fills the space
+  // between the scoreboard and the bottom of the screen, and between the left edge and the strip kept clear for the buttons.
+  let viewZoom = 1, framed = '';
+  function frameCamera(S) {
+    camera.clearViewOffset(); camera.zoom = 1; camera.aspect = W / H; viewZoom = 1;
+    camera.updateProjectionMatrix();
+    const gutter = S.compact ? TouchUI.gutter : 0;
+    framed = [W, gutter, S.compact].join();
+    if (!S.compact) return;
+    const end = (FLOOR.x1 - FLOOR.x0) / 200 + 0.92;                       // half the length of the bar top
+    const front = project(end, COUNTER_H + 0.1, Z(BACK_Y1)), bottom = project(0, COUNTER_H - 0.12, Z(BACK_Y1) + 0.05), top = project(0, 1.62, Z(GUEST_Y));
+    const head = hudHeight() + 40 * K() + 6;                              // the scoreboard and the order tickets above the guests
+    const room = { x0: 6, x1: W - gutter, y0: head, y1: H };
+    const width = (front.x - W / 2) * 2, height = bottom.y - top.y;
+    const z = Math.min((room.x1 - room.x0) / width, (room.y1 - room.y0) / height, 2.4);
+    // After zooming by z about the middle of the canvas, slide the picture so the bar sits in the middle of its space.
+    const midX = (room.x0 + room.x1) / 2, topY = H / 2 + (top.y - H / 2) * z, botY = H / 2 + (bottom.y - H / 2) * z;
+    const slack = (room.y1 - room.y0) - (botY - topY);
+    camera.zoom = viewZoom = z;
+    camera.setViewOffset(W, H, W / 2 - midX, topY - (room.y0 + slack / 2), W, H);
+  }
+
   function buildScene(S) {
     scene = new THREE.Scene();
     stationViews = new Map(); people.forEach(v => Object.values(v.faces).forEach(t => t.dispose())); people = new Map(); brawls = new Map();
@@ -690,6 +715,7 @@ const R3D = (() => {
     camera.position.set(0, 14.0, 6.6);
     camera.lookAt(0, 0.1, -1.9);
     camera.updateMatrixWorld();
+    frameCamera(S);
 
     scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7f78, 0.72));
     sun = new THREE.DirectionalLight(0xfff2dd, 0.62);
@@ -846,8 +872,9 @@ const R3D = (() => {
     UIHits.panel = null;
     const k = K();
     const labelZ = Z(LANE_Y1) + 0.08 + WELL_DEPTH + 0.05;
-    // A plaque on the front of the counter under each well says whose it is.
-    S.wellSpans.forEach((sp, i) => {
+    // A plaque on the front of the counter under each well says whose it is. (Not on a phone: that front is
+    // off the screen, and the POS label says it.)
+    if (!S.compact) S.wellSpans.forEach((sp, i) => {
       const owner = S.players.find(p => p.well === i);
       const q = project(X((sp.x0 + sp.x1) / 2), COUNTER_H * 0.45, Z(BACK_Y1));
       const label = owner ? `WELL ${i + 1} · ${owner.name}` : `WELL ${i + 1}`;
@@ -860,7 +887,7 @@ const R3D = (() => {
       if ((s.y >= LANE_Y1 && s.type !== 'counter') || isWell(s)) {
         const q = isWell(s) ? project(X(s.x + s.w / 2), WELL_H, Z(WELL_Y0) + 0.14) : project(X(s.x + s.w / 2), COUNTER_H, labelZ);
         const owner = s.type === 'pos' && s.owner != null ? S.players[s.owner] : null;
-        text(ctx, owner ? `${owner.name} POS` : s.label, q.x, q.y, { size: 10, color: owner ? owner.color : '#fff6e0', max: s.w + 14 });
+        text(ctx, owner ? `${owner.name} POS` : s.label, q.x, q.y, { size: 10, color: owner ? owner.color : '#fff6e0', max: S.compact ? s.w * viewZoom : s.w + 14 });
         if (stationWarn(S, s) && Math.floor(t * 3) % 2) {
           const w = project(X(s.x + s.w / 2), stationY(s) + 0.35, stationZ(s));
           circle(ctx, w.x, w.y, 10); ink(ctx, '#e63946', 2);
@@ -875,7 +902,7 @@ const R3D = (() => {
           text(ctx, `${S.washer.reduce((n, b) => n + b.list.length, 0)} · ${Math.ceil(S.washer[0].t)}s`, a.x, a.y, { size: 12, color: '#9df' });
         }
       }
-      if (s.type === 'stock') { const q = project(-5.8, 1.85, Z(s.y + s.h / 2)); text(ctx, 'STOCK', q.x + 10, q.y, { size: 11, color: '#bff5c4' }); }
+      if (s.type === 'stock') { const q = project(X(s.x + 60), 1.85, Z(s.y + s.h / 2)); text(ctx, 'STOCK', q.x + 10, q.y, { size: 11, color: '#bff5c4' }); }
     }
     for (const p of S.players) drawLabels3D(ctx, S, p, t);
     for (const e of S.copEvents) if (e.phase === 'brawl') {
@@ -885,12 +912,19 @@ const R3D = (() => {
       text(ctx, e.p.name, q.x, q.y - 36, { size: 12, color: e.p.color });
     }
     // Order tickets float above each guest's head.
+    const special = S.compact && S.cfg.mode === 'training' ? specGuest(S) : null;   // the guest whose recipe is on the scoreboard
+    const seatGap = S.compact ? project(0.01 * (S.stations.find(s => s.id === 'mat1').x - S.stations.find(s => s.id === 'mat0').x), 1.62, Z(GUEST_Y)).x - project(0, 1.62, Z(GUEST_Y)).x : 0;
     for (const c of S.customers) {
       if (!c) continue;
       const mat = S.stations.find(s => s.type === 'mat' && s.seat === c.seat);
       const q = project(X(mat.x + mat.w / 2), 1.62, Z(GUEST_Y));
+      if (S.compact) {
+        if (c.state === 'waiting' || c.state === 'drinking') drawSmallTicket(ctx, S, c, q.x, t, q.y - 2, seatGap - 6, c === special);
+        if (c.bubble) { const h = project(X(mat.x + mat.w / 2), 0.9, Z(GUEST_Y) + 0.2); bubble(ctx, c.bubble.text, h.x, h.y, '#fff', '#222', 11); }
+        continue;
+      }
       const tall = S.cfg.mode === 'training' && c.state === 'waiting';
-      const ty = Math.max(46 * k + 20, q.y - (tall ? 72 : 36) * k - 2);
+      const ty = Math.max(hudHeight() + 20, q.y - (tall ? 72 : 36) * k - 2);
       if (c.state === 'waiting' || c.state === 'drinking') drawTicket(ctx, S, c, q.x, t, ty);
       if (c.bubble) { const h = project(X(mat.x + mat.w / 2), 0.9, Z(GUEST_Y) + 0.2); bubble(ctx, c.bubble.text, h.x, h.y, '#fff', '#222', 11); }
     }
@@ -910,7 +944,8 @@ const R3D = (() => {
     for (const p of S.players) {
       if (!p.panel) continue;
       const q = project(X(p.x), 0, Z(p.y));
-      drawPanel(ctx, S, Object.assign(Object.create(p), { x: q.x, y: q.y }));
+      const sp = S.wellSpans[p.panel.station.well], edge = x => project(X(x), WELL_H, Z(WELL_Y0)).x;
+      drawPanel(ctx, S, Object.assign(Object.create(p), { x: q.x, y: q.y, span: sp ? { x0: edge(sp.x0), x1: edge(sp.x1) } : null }));
     }
     for (const f of S.floaters) {
       const q = project(X(f.x), COUNTER_H, Z(f.y));
@@ -925,7 +960,7 @@ const R3D = (() => {
   function drawLabels3D(ctx, S, p, t) {
     if (S.copEvents.some(e => e.p === p && e.phase === 'brawl')) return;
     const q = project(X(p.x), 1.52, Z(p.y)), feet = project(X(p.x), 0, Z(p.y));
-    const label = p.ai ? 'BARBACK (AI)' : p.name;
+    const label = p.ai ? (S.compact ? 'BARBACK' : 'BARBACK (AI)') : p.name;
     const k = K();
     ctx.font = `bold ${11 * k}px ${FONT}`;
     const tw = ctx.measureText(label).width + 14 * k;
@@ -994,6 +1029,7 @@ const R3D = (() => {
     if (!renderer) init();
     resize();
     if (builtFor !== S) { buildScene(S); lastTime = t; }
+    else if (framed !== [W, S.compact ? TouchUI.gutter : 0, S.compact].join()) frameCamera(S);   // the phone was turned or resized
     const dt = Math.min(0.05, Math.max(0, t - lastTime));
     lastTime = t;
     people.forEach(v => { v.used = false; });
@@ -1040,21 +1076,22 @@ const R3D = (() => {
   // just the floor. Taps on the bar or the wells land on the floor *behind* them, so this looks at where things are drawn instead.
   const LANE_MIN = LANE_Y0 + PLAYER_R, LANE_MAX = LANE_Y1 - PLAYER_R;
   function pick(cx, cy, S) {
-    let best = null, bestD = 64;
+    let best = null, bestD = S.compact ? 46 * viewZoom : 64;
+    const inX = x => clamp(x, FLOOR.x0 + PLAYER_R, FLOOR.x1 - PLAYER_R);
     const consider = (q, hit) => { const d = Math.hypot(q.x - cx, q.y - cy); if (d < bestD) { bestD = d; best = hit; } };
     for (const s of S.stations) {
       if (s.type === 'mat') {
         const q = project(X(s.x + s.w / 2), 1.1, Z(GUEST_Y));
-        consider(q, { x: s.x + s.w / 2, y: LANE_MIN, use: 'alt' });
+        consider(q, { x: inX(s.x + s.w / 2), y: LANE_MIN, use: 'alt' });
       } else if (s.type !== 'counter') {
         const q = project(X(s.x + s.w / 2), COUNTER_H + 0.1, stationZ(s));
         const cy2 = s.y + s.h / 2;
-        consider(q, { x: s.x + s.w / 2, y: cy2 < LANE_Y0 ? LANE_MIN : cy2 > LANE_Y1 ? LANE_MAX : clamp(cy2, LANE_MIN, LANE_MAX), use: 'act' });
+        consider(q, { x: inX(s.x + s.w / 2), y: cy2 < LANE_Y0 ? LANE_MIN : cy2 > LANE_Y1 ? LANE_MAX : clamp(cy2, LANE_MIN, LANE_MAX), use: 'act' });
       }
     }
     if (best) return best;
     const g = floorAt(cx, cy);
-    return g ? { x: clamp(g.x, FLOOR.x0 + PLAYER_R, FLOOR.x1 - PLAYER_R), y: clamp(g.y, LANE_MIN, LANE_MAX), use: null } : null;
+    return g ? { x: inX(g.x), y: clamp(g.y, LANE_MIN, LANE_MAX), use: null } : null;
   }
   const saveLayout = () => fetch('layout', { method: 'POST', body: JSON.stringify({ models: layout() }) }).then(r => r.ok);
   return { frame, renderPreview, ready: modelsReady, loaded: () => !!MODELS, floorAt, pick, camera: () => camera, layout, saveLayout, stats: () => renderer && ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, size: renderer.getSize(new THREE.Vector2()).toArray(), dpr: renderer.getPixelRatio() }) };

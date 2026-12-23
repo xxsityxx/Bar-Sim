@@ -51,10 +51,12 @@ Tab (or gamepad Y) opens the recipe book; the bar keeps running while it's open.
 
 ### Phone and tablet (one player, landscape)
 
+A phone (short side under 600 px) gets a **compact bar**: 2 wells and one of each shared station instead of 4 wells, still with 8 guests and the same rush. The bar is about half as long, so the camera comes much closer; the canvas widens to fill the screen and a strip on the right is kept clear for the buttons. Orders show as small tickets, drink lists as finger-sized tiles, and in Training the recipe is on the scoreboard. The layout is chosen when a shift starts: `setLayout()` in `js/shift.js` (sizes and stations), `frameCamera()` in `js/render3d.js` (zoom), `measure()` in `js/touch.js` (text sizes). Tablets and computers keep the full 4-well bar.
+
 | | |
 |---|---|
 | Walk | drag anywhere on the bar (a joystick appears under your thumb), or tap the floor to walk there |
-| Use a station | tap it (a well, the glass rack, the POS...): you walk there and its list opens. Tap a row to pick it; tap anywhere else to close the list (and carry on with that tap) |
+| Use a station | tap it (a well, the glass rack, the POS...): you walk there and its list opens. Tap an item to pick it; tap anywhere else to close the list (and carry on with that tap) |
 | USE button | does what Space does; hold it at Tools to shake or stir |
 | GUEST button / tap a guest | serves, clears a glass, checks ID or cuts off, like Q |
 | RUN button | sprint while held |
@@ -74,7 +76,7 @@ Held upright, the game asks to be turned and pauses the shift. It also pauses wh
 | `js/characters.js` | Character options, saved looks, and face painting (the 3D faces use these). |
 | `js/ui.js` | Menus, career save, crew setup, shift reports. |
 | `js/input.js` | Keyboard + gamepad mapping for 4 players. Touch is merged into player 1 here. |
-| `js/touch.js` | Touch controls: floating joystick, USE / GUEST / RUN, tap-to-walk, tap-to-use, tap a drink-list row, rotate prompt, full screen. Only active on touch screens (or `?touch=1`). |
+| `js/touch.js` | Touch controls: floating joystick, USE / GUEST / RUN, tap-to-walk, tap-to-use, tap a drink-list item, rotate prompt, full screen. Only active on touch screens (or `?touch=1`). |
 | `js/audio.js` | Placeholder synthesized SFX, plus the looping bar chatter and muffled shift music from `audio/`. |
 
 
