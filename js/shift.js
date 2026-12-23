@@ -19,7 +19,7 @@ const PLAYER_R = 18;
 const REACH = 30;
 const MIX_OVER = 1.75;   // shaking/stirring past this progress over-dilutes the drink
 const BASE_SPEED = 280;
-const PLAYER_COLORS = ['#e94f37', '#3a86ff', '#2ec4b6', '#ffbe0b'];
+const PLAYER_COLORS = ['#c0432d', '#3f74a0', '#34795a', '#80598f'];
 const SOLID = [];
 // Two bars: the full one with 4 wells, and a compact one for phones with 2 wells and one of each shared station, about half as
 // long, so the camera can come much closer. Both seat the same number of guests. Always centred on x = 640.
@@ -37,7 +37,6 @@ function setLayout(compact) {
 }
 setLayout(false);
 
-const SHIRTS = ['#3a86ff', '#8338ec', '#ff006e', '#fb5607', '#2ec4b6', '#6a994e', '#e9c46a', '#264653', '#bc4749', '#f4f1de'];
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmt$ = n => '$' + n.toFixed(2);
@@ -153,12 +152,13 @@ function createShift(cfg) {
   for (const g of vs.garnishes) S.garnish[g] = 5 + Math.floor(Math.random() * 8);
 
   // Front of the bar, just under the bar top: one well per bartender, facing the guests.
-  const wellW = WELL_LAYOUT.reduce((a, l) => a + l[2], 0);
+  const wide = compact ? 1.15 : 1, wellW = WELL_LAYOUT.reduce((a, l) => a + l[2] * wide, 0);   // a phone's two wells are a little wider
   const gap = (FLOOR.x1 - FLOOR.x0 - wellW * WELLS) / (WELLS + 1);
   for (let n = 0; n < WELLS; n++) {
     let x = FLOOR.x0 + gap + n * (wellW + gap);
     const x0 = x;
-    for (const [type, label, w] of WELL_LAYOUT) {
+    for (const [type, label, w0] of WELL_LAYOUT) {
+      const w = w0 * wide;
       S.stations.push({ id: `${type}${n}`, type, label, well: n, x, y: WELL_Y0, w, h: LANE_Y0 - WELL_Y0 });
       x += w;
     }
@@ -268,7 +268,7 @@ function strain(S, p, from, glass) {
   glass.watery = glass.watery || from.watery;
   emptyVessel(from);
   Sfx.pour();
-  floater(S, p.x, p.y - 104, 'Strained', '#cfe');
+  floater(S, p.x, p.y - 104, 'Strained', '#d8f3e2');
 }
 
 function dropHeld(S, p, breakIt) {
@@ -280,7 +280,7 @@ function dropHeld(S, p, breakIt) {
     const n = it.kind === 'dirty' ? it.list.length : 1;
     S.broken += n;
     Sfx.glassBreak();
-    floater(S, p.x, p.y - 104, n > 1 ? `${n} glasses smashed!` : 'Glass smashed!', '#ff8');
+    floater(S, p.x, p.y - 104, n > 1 ? `${n} glasses smashed!` : 'Glass smashed!', '#ffe08a');
   } else if (breakIt && (it.kind === 'tin' || it.kind === 'mixglass')) {
     // tools clatter back to the station eventually — nothing lost but the drink
   }
@@ -349,7 +349,7 @@ function updateCops(S, dt) {
       e.p.stun = 0; // the cloud replaces the normal knocked-down pose
       if ((e.hit -= dt) <= 0) {
         e.hit = 0.18 + Math.random() * 0.12; Sfx.punch();
-        floater(S, e.x + (Math.random() - 0.5) * 70, e.y - 60 - Math.random() * 40, pick(['POW!', 'BONK!', 'BAM!', 'WHACK!', 'OOF!', 'THWACK!']), pick(['#ffd166', '#ff6b6b', '#7df9ff', '#fff']));
+        floater(S, e.x + (Math.random() - 0.5) * 70, e.y - 60 - Math.random() * 40, pick(['POW!', 'BONK!', 'BAM!', 'WHACK!', 'OOF!', 'THWACK!']), pick(['#f9c45c', '#ffb09a', '#c8f0e2', '#fff']));
       }
       if (e.t >= COP_BRAWL) {
         e.phase = 'leave'; e.t = 0;
@@ -390,7 +390,7 @@ function spawnCustomer(S) {
     order: pick(S.menu), patience: maxP, maxPatience: maxP,
     drinks: 0, tolerance: 2 + Math.floor(Math.random() * 3), drunk: false,
     looksYoung, age, idChecked: false,
-    look: randomLook(), shirt: pick(SHIRTS),
+    look: randomLook(),
     pants: pick(['#3d405b', '#2b2d42', '#5a4636', '#1f3b57', '#6b6b6b', '#2f4f2f']), glass: null,
     mood: 'neutral', bubble: null, sway: Math.random() * 6,
   };
@@ -411,7 +411,7 @@ function customerLeave(S, c, mood) {
 
 function loseUnrung(S, p, u) {
   S.lostSales += u.price; S.unrungLost++;
-  floater(S, u.x, u.y, `${u.name} never rung in! −${fmt$(u.price)}`, '#ff6b6b');
+  floater(S, u.x, u.y, `${u.name} never rung in! −${fmt$(u.price)}`, '#ffb09a');
   complaint(S, p, `Didn't ring in a ${u.name} — the guest left and it became a free drink`);
 }
 
@@ -427,7 +427,7 @@ function ringIn(S, p) {
   emote(p, 'wink', 1);
   Sfx.cash();
   const pos = p.target;
-  floater(S, pos.x - 40, pos.y + 10, `Rang in ${n} · +${fmt$(sales)}  tips ${fmt$(tips)}`, '#8f8');
+  floater(S, pos.x - 40, pos.y + 10, `Rang in ${n} · +${fmt$(sales)}  tips ${fmt$(tips)}`, '#c9efb0');
 }
 
 function updateCustomers(S, dt) {
@@ -521,7 +521,7 @@ function serveDrink(S, p, mat) {
 
   if (g.score < 60) {
     customerSay(c, g.issues[0] ? g.issues[0].say : 'This is wrong.', 3);
-    floater(S, mat.x + 50, mat.y - 10, `Sent back (${g.score}%)`, '#ff6b6b');
+    floater(S, mat.x + 50, mat.y - 10, `Sent back (${g.score}%)`, '#ffb09a');
     complaint(S, p, `Sent back a ${r.name}: ${g.issues[0] ? g.issues[0].text : 'wrong drink'}`);
     emote(p, 'frustrated', 2);
     mat.slot = { kind: 'dirty', list: [glass.type] };
@@ -532,14 +532,14 @@ function serveDrink(S, p, mat) {
   // Speed is king: an instant serve tips ~5× more than one at the last second.
   const quick = clamp(c.patience / c.maxPatience, 0, 1);
   const speed = 0.3 + 1.4 * quick;
-  if (quick > 0.75) floater(S, mat.x + 50, mat.y - 30, 'FAST! ⚡', '#7df9ff');
+  if (quick > 0.75) floater(S, mat.x + 50, mat.y - 30, 'FAST!', '#c8f0e2');
   const tip = Math.round(r.price * S.venue.tipRate * S.diff.tipMult * q * speed * (S.busy > 1.2 ? 1.1 : 1) * 100) / 100;
   // Sale and tip only count once the bartender rings it in at the POS.
   p.unrung.push({ cust: c, name: r.name, price: r.price, tip, x: mat.x + 50, y: mat.y - 10 });
   S.served++; p.stats.served++;
   if (g.score >= 95) { S.perfect++; p.stats.perfect++; }
   Sfx.serve();
-  floater(S, mat.x + 50, mat.y - 10, `${g.score >= 95 ? 'Perfect! ' : 'Served! '}Ring it in at the POS`, g.score >= 85 ? '#8f8' : '#ffd166');
+  floater(S, mat.x + 50, mat.y - 10, `${g.score >= 95 ? 'Perfect! ' : 'Served! '}Ring it in at the POS`, g.score >= 85 ? '#c9efb0' : '#f9c45c');
   customerSay(c, g.score >= 95 ? pick(['Perfect!', 'Now THAT is a drink.', 'Wow!', 'Exactly how I like it.']) :
                  g.score >= 85 ? pick(['Nice, thanks!', 'Cheers!', 'Good stuff.']) : g.issues[0].say, 2.5);
   c.mood = g.score >= 85 ? 'happy' : 'neutral';
@@ -633,7 +633,7 @@ function interact(S, p, s = p.target) {
       if (h && h.kind === 'dirty') {
         S.washer.push({ list: h.list.slice(), t: 6 });
         p.stats.bussed += h.list.length;
-        floater(S, p.x, p.y - 104, `Washing ${h.list.length}`, '#9df');
+        floater(S, p.x, p.y - 104, `Washing ${h.list.length}`, '#cfeaf0');
         p.held = null; Sfx.place();
         return;
       }
@@ -674,8 +674,8 @@ function interact(S, p, s = p.target) {
       }
       if (!h && c && c.state === 'waiting' && c.looksYoung && !c.idChecked) {
         c.idChecked = true;
-        if (c.age < 21) { customerSay(c, '…it\'s a real ID, I swear.', 3); floater(S, s.x + 50, s.y - 10, `ID: AGE ${c.age} — UNDER 21!`, '#ff6b6b'); }
-        else { customerSay(c, 'Here you go.', 1.5); floater(S, s.x + 50, s.y - 10, `ID OK — age ${c.age}`, '#8f8'); }
+        if (c.age < 21) { customerSay(c, '…it\'s a real ID, I swear.', 3); floater(S, s.x + 50, s.y - 10, `ID: AGE ${c.age} — UNDER 21!`, '#ffb09a'); }
+        else { customerSay(c, 'Here you go.', 1.5); floater(S, s.x + 50, s.y - 10, `ID OK — age ${c.age}`, '#c9efb0'); }
         Sfx.blip();
         return;
       }
@@ -703,7 +703,7 @@ function deliver(S, p, s, supply) {
   else for (const id in well.ings) if (INGREDIENTS[id].station === supply) well.ings[id] = INGREDIENTS[id].bottle;
   p.stats.restocks++;
   Sfx.refill();
-  floater(S, s.x + s.w / 2, s.y - 10, `${SUPPLIES[supply].name} restocked!`, '#9df');
+  floater(S, s.x + s.w / 2, s.y - 10, `${SUPPLIES[supply].name} restocked!`, '#cfeaf0');
 }
 
 // ——— Across the bar ————————————————————————————————————————————————
@@ -745,8 +745,8 @@ function guestAction(S, p) {
 }
 
 function cutOff(S, c, s) {
-  if (c.drunk) { customerSay(c, 'Aw c\'mon… fine.', 2); floater(S, s.x + 50, s.y - 10, 'Cut off — good call', '#8f8'); }
-  else { customerSay(c, 'Ugh. Fine.', 2); floater(S, s.x + 50, s.y - 10, 'Refused minor — good call', '#8f8'); }
+  if (c.drunk) { customerSay(c, 'Aw c\'mon… fine.', 2); floater(S, s.x + 50, s.y - 10, 'Cut off — good call', '#c9efb0'); }
+  else { customerSay(c, 'Ugh. Fine.', 2); floater(S, s.x + 50, s.y - 10, 'Refused minor — good call', '#c9efb0'); }
   customerLeave(S, c, 'neutral');
 }
 
@@ -852,7 +852,7 @@ function playerCollisions(S) {
         bt.stats.knockdowns++; bb.stats.crashes++; S.knockdowns++;
         bb.stun = 0.45; bb.sprinting = false; bb.stamina = Math.max(0, bb.stamina - 0.3);
         Sfx.crash();
-        floater(S, bt.x, bt.y - 84, pick(['CRASH!', 'WATCH IT!', 'BEHIND!!', 'OOF!']), '#ffbe0b');
+        floater(S, bt.x, bt.y - 84, pick(['CRASH!', 'WATCH IT!', 'BEHIND!!', 'OOF!']), '#f9c45c');
         say(bt, pick(['Say "behind"!', 'Ow!!', 'Come ON!']), 1.6);
       }
     }
@@ -960,7 +960,7 @@ function updateShift(S, inputs, dt) {
     return S.endDelay <= 0;
   }
   S.t += dt;
-  if (!S.lastCall && S.t >= S.length * 0.9) { S.lastCall = true; banner(S, 'LAST CALL!', 'No new guests — finish your tickets', '#ffd166', 2.5); Sfx.whistle(); }
+  if (!S.lastCall && S.t >= S.length * 0.9) { S.lastCall = true; banner(S, 'LAST CALL!', 'No new guests — finish your tickets', '#f9c45c', 2.5); Sfx.whistle(); }
   if (S.t >= S.length) {
     // Close out: anything still un-rung is lost.
     for (const p of S.players) { const left = p.unrung; p.unrung = []; left.forEach(u => loseUnrung(S, p, u)); }
@@ -995,12 +995,12 @@ function updateShift(S, inputs, dt) {
       if (shake && Math.random() < dt * 10) Sfx.shake();
       if (v.progress >= 1 && !v.method) {
         v.method = shake ? 'shaken' : 'stirred'; v.warm = !v.ice;
-        floater(S, p.x, p.y - 104, v.warm ? `${v.method} — no ice!` : `Frosted — ${shake ? 'stop shaking' : 'stop stirring'}!`, v.warm ? '#ffd166' : '#8f8');
+        floater(S, p.x, p.y - 104, v.warm ? `${v.method} — no ice!` : `Frosted — ${shake ? 'stop shaking' : 'stop stirring'}!`, v.warm ? '#f9c45c' : '#c9efb0');
         Sfx.blip();
       }
       if (v.progress >= MIX_OVER && !v.watery && v.ice) {
         v.watery = true;
-        floater(S, p.x, p.y - 104, 'Over-diluted! Too long', '#ff6b6b');
+        floater(S, p.x, p.y - 104, 'Over-diluted! Too long', '#ffb09a');
         Sfx.bad();
       }
       move(S, p, 0, 0, false, dt);
@@ -1021,7 +1021,7 @@ function updateShift(S, inputs, dt) {
     const w = S.washer.shift();
     w.list.forEach(g => { S.glasses[g] = (S.glasses[g] || 0) + 1; });
     const wsh = S.byType('washer');
-    floater(S, wsh.x + wsh.w / 2, wsh.y - 8, `+${w.list.length} clean glasses`, '#9df');
+    floater(S, wsh.x + wsh.w / 2, wsh.y - 8, `+${w.list.length} clean glasses`, '#cfeaf0');
   }
   tickEffects(S, dt);
   return false;

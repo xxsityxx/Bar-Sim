@@ -1,6 +1,6 @@
 # Bar-Sim
 
-(Formerly BarShift Rush.) A 3D, time-pressure bartending game built on the Bar-Shift Academy curriculum. It's realistic: real specs, real guests, real consequences.
+(Formerly BarShift Rush.) A 2D, time-pressure bartending game built on the Bar-Shift Academy curriculum. It's realistic: real specs, real guests, real consequences.
 
 It runs in the browser on a computer (1-4 players on one screen) and on a phone or tablet (one player, touch controls). On bar-shift.com it is the members-only **Bar-Sim** tab.
 
@@ -37,7 +37,7 @@ Then open http://localhost:8777. Opening `index.html` directly from disk also wo
 - **Multiplayer (1–4, same screen):** in **Co-op**, everyone works one shared score toward a crew best. In **Sales Battle**, each bartender keeps their own score and the highest one wins.
 - **Career:** wages and tips, daily living costs, weekly rent (go broke and you're evicted), a gear shop, and bar certifications to unlock new venues.
 - **Training mode:** specs printed on every ticket and extra guest patience.
-- **Character creator** (from the Bartender Character Design Sheets): customize P1–P4 with 6 skin tones, 8 hair colors, 11 hairstyles, 5 facial-hair styles, makeup and face details, 6 shirt-and-apron combos, and headwear, eyewear, neckwear and earrings. Live preview with a spin turnaround and 7 expressions. Characters react in play: focused while mixing, goofy when sprinting, happy on a perfect drink, frustrated when one is sent back, a wink on ring-in, and surprised when knocked down. Guests get random looks from the same options.
+- **Dress your bartenders:** P1–P4 each pick a skin tone, hair, facial hair, tattoos, top, waistcoat, jacket, apron, bottoms, shoes, hat, glasses, tie, necklace, earrings, nose ring, watch and something for the belt. Every piece is its own layer cut to the same body, so anything goes with anything; eight ready-made bartenders are a starting point. Guests get random looks from the same wardrobe. Seven expressions: focused while mixing, goofy when sprinting, happy on a perfect drink, frustrated when one is sent back, a wink on ring-in, surprised when knocked down.
 
 ## Controls
 
@@ -51,7 +51,7 @@ Tab (or gamepad Y) opens the recipe book; the bar keeps running while it's open.
 
 ### Phone and tablet (one player, landscape)
 
-A phone (short side under 600 px) gets a **compact bar**: 2 wells and one of each shared station instead of 4 wells, still with 8 guests and the same rush. The bar is about half as long, so the camera comes much closer; the canvas widens to fill the screen and a strip on the right is kept clear for the buttons. Orders show as small tickets, drink lists as finger-sized tiles, and in Training the recipe is on the scoreboard. The layout is chosen when a shift starts: `setLayout()` in `js/shift.js` (sizes and stations), `frameCamera()` in `js/render3d.js` (zoom), `measure()` in `js/touch.js` (text sizes). Tablets and computers keep the full 4-well bar.
+A phone (short side under 600 px) gets a **compact bar**: 2 wells and one of each shared station instead of 4 wells, still with 8 guests and the same rush. The bar is about half as long, so everything is drawn much bigger; the canvas widens to fill the screen and a strip on the right is kept clear for the buttons. Orders show as small tickets, drink lists as finger-sized tiles, and in Training the recipe is on the scoreboard. The layout is chosen when a shift starts: `setLayout()` in `js/shift.js` (sizes and stations), `geometry()` in `js/render2d.js` (where it all lands on the screen), `measure()` in `js/touch.js` (text sizes). Tablets and computers keep the full 4-well bar.
 
 | | |
 |---|---|
@@ -62,7 +62,7 @@ A phone (short side under 600 px) gets a **compact bar**: 2 wells and one of eac
 | RUN button | sprint while held |
 | Book, Pause | top right, under the scoreboard |
 
-Held upright, the game asks to be turned and pauses the shift. It also pauses when the tab or app loses focus. Text and boxes drawn over the 3D view are drawn bigger on touch (`K()` in `js/draw.js`), and graphics are lighter (no antialiasing, cheaper shadows, capped pixel ratio).
+Held upright, the game asks to be turned and pauses the shift. It also pauses when the tab or app loses focus. Text and boxes are drawn bigger on touch (`K()` in `js/draw.js`).
 
 ## Code layout
 
@@ -70,42 +70,38 @@ Held upright, the game asks to be turned and pauses the shift. It also pauses wh
 |---|---|
 | `js/data.js` | Ingredients, glassware, garnishes, recipes, venues, economy, upgrades. Most balancing happens here. |
 | `js/shift.js` | Gameplay: stations, drink building, grading, guests, barback AI, scoring, Sales Battle. |
-| `js/render3d.js` | The 3D game view (Three.js): loads the Blender models, builds the bar, stations, glassware and characters, animation, camera, and the 3D creator preview. |
-| `js/draw.js` | The HUD, tickets, panels and pop-ups drawn over the 3D view, plus the menu backdrop. |
-| `vendor/` | Three.js r150, bundled so the game runs offline. |
-| `js/characters.js` | Character options, saved looks, and face painting (the 3D faces use these). |
+| `js/render2d.js` | The game view (`View`): the room, bar, stations, people and effects, all drawn on 2D canvases, and what a tap lands on. |
+| `js/draw.js` | Drawing helpers, glassware and garnishes, the HUD, tickets, panels and pop-ups. |
+| `js/characters.js` | The wardrobe (`LOOK_OPTIONS`), the eight ready-made bartenders (`PRESETS`), saved looks, and the people themselves, drawn from three sides in every pose. To add an item: add it to `LOOK_OPTIONS` and draw it in that slot's function; the wardrobe screen and the guests pick it up. |
 | `js/ui.js` | Menus, career save, crew setup, shift reports. |
 | `js/input.js` | Keyboard + gamepad mapping for 4 players. Touch is merged into player 1 here. |
 | `js/touch.js` | Touch controls: floating joystick, USE / GUEST / RUN, tap-to-walk, tap-to-use, tap a drink-list item, rotate prompt, full screen. Only active on touch screens (or `?touch=1`). |
 | `js/audio.js` | Placeholder synthesized SFX, plus the looping bar chatter and muffled shift music from `audio/`. |
 
 
-## 3D models (Blender)
+## Art direction
 
-Every model in the game is built in Blender: the bartenders' wells and everything in them, the guests' bar, back counter, side returns and stockroom door, the back bar stations, bar mats and counter spots, the far wall and its sconces, the bartenders' floor mat, the display bottles, the guests' tables, the barback's supply crates, every glass, tin and garnish, and the people (body parts hung on the game's animation rig, the four outfits, heads, all 11 hairstyles, hats and accessories). The game still makes a few things itself because they change as you play or are effects: the liquid, ice and frost inside drinks, the floors' wood planks, spills, station highlights and the cop brawl cloud, and the faces, which are the painted 2D faces wrapped onto the head so every expression, facial hair and makeup option keeps working.
+Everything follows the "Bar-Sim Character Customization" sheet: warm paper, cocoa lettering (Grandstander, from Google Fonts), mustard headings, mint labels, flat gouache colour with a soft shaded edge, and outlines that are a darker tone of the colour they go round (`lineOf()` in `js/draw.js`), never black. Shared colours are at the top of `js/draw.js` and `css/style.css`; each bar's palette and wall are in `VENUES` (`pal`) and `wallArt()` in `js/render2d.js`.
 
-- `blender/barshift.blend` is the Blender file. Every collection inside its **Export** collection is one game model.
-- `blender/kit.py` holds the modelling helpers and conventions. `blender/well.py`, `room.py`, `backbar.py`, `chars.py`, `glass.py` and `extras.py` build the models for each area; run one from Blender's Scripting tab to rebuild those models.
-- `blender/export.py` writes all models to `models/models.json`, which the game loads at startup. Run it after changing anything, then reload the game.
-- **Bar Preview** (`blender/preview.py`) assembles the bar in Blender the way the game does, using linked copies of the Export models, so editing a model updates every copy. It's for viewing only and isn't exported. It shows the Blender colours rather than each bar's and each person's, and leaves out what the game draws itself (drinks, faces, floors). To refresh it from a different scene, start a shift, run `R3D.saveLayout()` in the browser console (the server writes `models/layout.json`), then run `preview.py` in Blender. In the Outliner, the eye icons on **Export** and **Bar Preview** switch between the loose parts and the assembled bar.
-- Material names are roles: the game recolours some (such as the soda gun's buttons, `btn0`–`btn4`) and keeps the Blender colour for the rest. The person using a station stands on Blender's −Y side, so Front view shows it as the bartender sees it.
+## How the view stays light
+
+The game used to be drawn in 3D (Three.js), which was too heavy for phones. It is now flat 2D, with nothing to download but the scripts:
+
+- **`#bg`** is painted once per shift: the room and the bar. A station on it is repainted only when its look changes (ice level, bottles, a glass put down).
+- **`#game`**, on top, is redrawn every frame, but people, tickets, name tags, drink lists and the scoreboard are kept as ready-made pictures and redrawn only when they change (a walk is 12 pictures per stride). `View.stats` counts the redraws.
+- When adding something to a picture, add whatever it depends on to its key (`stationKey()`, `person()`, `layer()`), or it will not update.
+- If frames keep arriving late, `watchSpeed()` in `js/main.js` draws the picture a little softer.
+
+`archive-3d/` keeps the 3D version's parts: the Blender file and scripts, the exported models, Three.js and `render3d.js`. The game does not load any of it. The last playable 3D version is commit `2e00566`.
 
 ## On the website
 
-Bar-Shift keeps a same-origin copy of the game in its `bar-sim/` folder (index.html, css/, js/, vendor/, models/models.json, audio/; not the Blender files) and shows it in a signed-in-only Bar-Sim tab, in an iframe (`bar-sim/index.html?embedded=1`). Change the game here, push it, then copy those files into Bar-Shift's `bar-sim/` (`node scripts/sync-bar-sim.mjs`) and commit the result on a `work/` branch. While embedded, the game tells the page when a shift starts and ends (`postMessage` `barsim-playing`), so on a phone held sideways the site's top bar steps aside during play. Saves (career, bests, looks) live in the browser's localStorage under `barsim_*`; the old `barshift_rush_*` keys are still read.
+Bar-Shift keeps a same-origin copy of the game in its `bar-sim/` folder (index.html, css/, js/, audio/) and shows it in a signed-in-only Bar-Sim tab, in an iframe (`bar-sim/index.html?embedded=1`). Change the game here, push it, then copy those files into Bar-Shift's `bar-sim/` (`node scripts/sync-bar-sim.mjs`) and commit the result on a `work/` branch. While embedded, the game tells the page when a shift starts and ends (`postMessage` `barsim-playing`), so on a phone held sideways the site's top bar steps aside during play. Saves (career, bests, looks) live in the browser's localStorage under `barsim_*`; the old `barshift_rush_*` keys are still read.
 
 ## Road to Steam
 
 1. **Wrap it as a desktop app** with Electron (or Tauri), which gives you a Windows/Mac/Linux build.
 2. **Add Steamworks** via [steamworks.js](https://github.com/ceifa/steamworks.js) for achievements, cloud saves (replace `localStorage` in `ui.js`), and the overlay.
 3. **Online play:** local co-op already works online through Steam **Remote Play Together**, with no extra code. True online netcode can come later.
-4. **Art and audio pass:** the models are now made in Blender (see above), so an artist can refine them there and re-export. Sound effects in `audio.js` are still synthesized placeholders; the bar chatter and shift music are real tracks.
+4. **Art and audio pass:** sound effects in `audio.js` are still synthesized placeholders; the bar chatter and shift music are real tracks.
 5. **Steam setup:** Steamworks partner account ($100 app fee), store page, capsule art and a trailer.
-
-
-
-## Archived 2D version
-
-`archive-2d/` is a frozen, playable copy of the game from before the bar layout changed to 4 wells: the old 2D view at http://localhost:8777/archive-2d/. It isn't maintained, and it can be deleted once it's no longer useful. It shares saved looks and bests with the main game.
-
-The game needs WebGL 2. Without it, shifts won't start and the player sees a message saying so.

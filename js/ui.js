@@ -45,7 +45,15 @@ const PLAYER_CONTROLS = [
   'Gamepad 4: Stick move · A use · X guest · B/RT sprint',
 ];
 
-function show(html) { const el = ui(); el.innerHTML = html; el.classList.add('open'); el.scrollTop = 0; }
+function show(html) {
+  const el = ui(); el.innerHTML = html; el.classList.add('open'); el.scrollTop = 0;
+  el.classList.toggle('home', !!el.querySelector('.title'));
+  el.querySelectorAll('canvas.wall').forEach(c => View.wallThumb(c, VENUES.find(v => v.id === c.dataset.venue)));
+}
+const wall = v => `<canvas class="wall" data-venue="${v.id}" width="440" height="150"></canvas>`;
+// Difficulty as cocktail glasses, filled up to n.
+const pips = n => `<span class="pips" role="img" aria-label="${n} of 5">${[1, 2, 3, 4, 5].map(i => `<svg class="${i <= n ? '' : 'off'}" viewBox="0 0 18 20" aria-hidden="true"><path d="M2 2h14L9 10z"/><path d="M9 10v7M5 18h8"/></svg>`).join('')}</span>`;
+const who = (name, color) => `<b class="who" style="background:${color}">${esc(name)}</b>`;
 function hide() { const el = ui(); el.innerHTML = ''; el.classList.remove('open'); }
 function on(id, fn) { const el = document.getElementById(id); if (el) el.addEventListener('click', () => { Sfx.unlock(); Sfx.blip(); fn(); }); }
 
@@ -55,16 +63,16 @@ function showTitle() {
   const save = Career.load();
   show(`
   <div class="screen title">
-    <div class="logo">BAR-<span>SIM</span></div>
-    <p class="tag">Real specs. Real guests. Five minutes on the clock — how fast can you sling?</p>
+    <div class="logo">Bar-Sim</div>
+    <p class="tag">Real specs, real guests, five minutes on the clock.</p>
     <div class="menu">
-      ${save ? `<button id="b-continue" class="primary">Continue Career <small>Day ${save.day + 1} · ${money(save.cash)}</small></button>` : ''}
-      <button id="b-new" class="${save ? '' : 'primary'}">New Career</button>
-      <button id="b-quick">Quick Play / Multiplayer <small>Co-op or Sales Battle · any bar</small></button>
-      <button id="b-train">Training Mode <small>Specs on every ticket · extra patience</small></button>
-      <button id="b-looks">Customize Bartenders <small>Hair, outfits, accessories · P1–P4</small></button>
-      <button id="b-book">Recipe Book</button>
-      <button id="b-how">How to Play</button>
+      ${save ? `<button id="b-continue" class="primary">Continue career <small>Day ${save.day + 1}, ${money(save.cash)}</small></button>` : ''}
+      <button id="b-new" class="${save ? '' : 'primary'}">New career</button>
+      <button id="b-quick">Quick play <small>Any bar, 1 to 4 players</small></button>
+      <button id="b-train">Training <small>Specs on every ticket, patient guests</small></button>
+      <button id="b-looks">Dress your bartenders <small>Hair, clothes and extras</small></button>
+      <button id="b-book">Recipe book</button>
+      <button id="b-how">How to play</button>
     </div>
     <p class="foot">Built on the Bar-Shift Academy curriculum · <a href="#" id="b-mute">Sound: on</a>${TouchUI.canFullscreen ? ' · <a href="#" id="b-full">Full screen</a>' : ''}</p>
   </div>`);
@@ -87,7 +95,7 @@ function showTitle() {
 function showHowTo() {
   show(`
   <div class="screen">
-    <h1>How to Play</h1>
+    <h1>How to play</h1>
     ${TouchUI.on ? `<div class="card"><h3>On a phone or tablet</h3><ul>
       <li><b>Walk:</b> drag anywhere on the bar, or just <b>tap</b> where you want to go.</li>
       <li><b>Use a station:</b> tap it (a well, the glass rack, the POS…). You walk over and its list opens. <b>Tap an item</b> to pick it; tap anywhere else to close the list.</li>
@@ -111,7 +119,7 @@ function showHowTo() {
         <ul>
           <li>Every shift is <b>5 minutes</b>. <b>Score = sales + tips</b> — rung in at the POS.</li>
           <li><b>Speed pays:</b> serve a guest fast and they tip up to 5× more than one left waiting.</li>
-          <li>Wrong drink → sent back: no sale, no tip.</li>
+          <li>Wrong drink? It is sent back: no sale, no tip.</li>
           <li><b>ID?</b> guests: press use on their mat to check ID. Serve a <b>minor</b> and <b>the cops rush in</b> — you're stuck in a brawl for 3 seconds and lose <b>$${PENALTY.minor}</b>.</li>
           <li>Serving an <b>intoxicated</b> guest brings the cops too, and costs <b>$${PENALTY.drunk}</b>. Cut them off with <b>Q</b> instead.</li>
           <li>Beat your <b>personal best</b> for each bar and difficulty — or beat your friends in a Sales Battle.</li>
@@ -156,20 +164,20 @@ function recipeCard(id) {
 
 function bookHTML(venueId) {
   const venues = venueId ? VENUES.filter(v => v.id === venueId) : VENUES;
-  return venues.map(v => `<h2 style="color:${v.pal.accent}">${esc(v.name)} <small>${esc(v.culture)}</small></h2>
+  return venues.map(v => `<h2>${esc(v.name)} <small>${esc(v.culture)}</small></h2>
     <div class="recipes">${v.menu.map(recipeCard).join('')}</div>`).join('');
 }
 
 function menuBookHTML(S) {
   const own = S.menu.filter(id => S.venue.menu.includes(id));
   const off = S.menu.filter(id => !S.venue.menu.includes(id));
-  return `<h2 style="color:${S.venue.pal.accent}">${esc(S.venue.name)} <small>${esc(S.diff.name)} · ${S.menu.length} drinks</small></h2>
+  return `<h2>${esc(S.venue.name)} <small>${esc(S.diff.name)} · ${S.menu.length} drinks</small></h2>
     <div class="recipes">${own.map(recipeCard).join('')}</div>
     ${off.length ? `<h2>Off-menu requests <small>guests may ask for these too</small></h2><div class="recipes">${off.map(recipeCard).join('')}</div>` : ''}`;
 }
 
 function showBook(venueId, back) {
-  show(`<div class="screen"><h1>Recipe Book</h1>${bookHTML(venueId)}<div class="row"><button id="b-back" class="primary">Back</button></div></div>`);
+  show(`<div class="screen"><h1>Recipe book</h1>${bookHTML(venueId)}<div class="row"><button id="b-back" class="primary">Back</button></div></div>`);
   on('b-back', back);
 }
 
@@ -177,7 +185,7 @@ function showBook(venueId, back) {
 function toggleShiftBook(S) {
   const el = document.getElementById('book');
   if (el.classList.contains('open')) { el.classList.remove('open'); el.innerHTML = ''; return; }
-  el.innerHTML = `<div class="bookhead">Recipe Book — the bar is still running! <button id="book-x" class="bookx">Close</button></div>${menuBookHTML(S)}`;
+  el.innerHTML = `<div class="bookhead">The bar is still running! <button id="book-x" class="bookx">Close</button></div>${menuBookHTML(S)}`;
   el.classList.add('open');
   document.getElementById('book-x').addEventListener('click', closeShiftBook);
 }
@@ -186,8 +194,8 @@ function closeShiftBook() { const el = document.getElementById('book'); el.class
 // ——— Crew / shift setup ——————————————————————————————————————————
 function crewRows(crew) {
   return crew.map((c, i) => `
-    <div class="crew-row crew-p${i}" style="border-color:${PLAYER_COLORS[i]}">
-      <b style="color:${PLAYER_COLORS[i]}">P${i + 1}</b>
+    <div class="crew-row crew-p${i}">
+      <i data-face="${i}"></i>${who('P' + (i + 1), PLAYER_COLORS[i])}
       <select data-p="${i}" class="role">
         ${i === 0 ? '' : `<option value="off" ${c.role === 'off' ? 'selected' : ''}>Not playing</option>`}
         <option value="bartender" ${c.role === 'bartender' ? 'selected' : ''}>Bartender</option>
@@ -216,24 +224,24 @@ function showSetup({ mode }) {
   if (!diffOpen(DIFFICULTIES.find(x => x.id === diffSel))) diffSel = 2;
   show(`
   <div class="screen">
-    <h1>${career ? `Day ${d.day + 1} — ${DAYS[d.day % 7]} Shift` : mode === 'training' ? 'Training Mode' : 'Quick Play / Multiplayer'}</h1>
+    <h1>${career ? `Day ${d.day + 1} — ${DAYS[d.day % 7]} Shift` : mode === 'training' ? 'Training' : 'Quick play'}</h1>
     <h3>Pick a bar</h3>
     <div class="venues">${venues.map(v => `
-      <label class="venue ${v.id === venueSel ? 'sel' : ''}" style="--acc:${v.pal.accent}">
-        <input type="radio" name="venue" value="${v.id}" ${v.id === venueSel ? 'checked' : ''}>
+      <label class="venue ${v.id === venueSel ? 'sel' : ''}">
+        <input type="radio" name="venue" value="${v.id}" ${v.id === venueSel ? 'checked' : ''}>${wall(v)}
         <b>${esc(v.name)}</b><span>${esc(v.culture)} · ${esc(v.city)}</span><em>${esc(v.blurb)}</em>
       </label>`).join('')}</div>
-    <h3>Difficulty <span class="small">— how many cocktails guests can order</span></h3>
+    <h3>Difficulty <span class="small">how many cocktails guests can order</span></h3>
     <div class="diffs">${DIFFICULTIES.map(df => {
       const open = diffOpen(df);
       return `<label class="diff ${df.id === diffSel ? 'sel' : ''} ${open ? '' : 'locked'}">
         <input type="radio" name="diff" value="${df.id}" ${df.id === diffSel ? 'checked' : ''} ${open ? '' : 'disabled'}>
-        <b>${'★'.repeat(df.id)}<span class="dim">${'★'.repeat(5 - df.id)}</span></b>
+        ${pips(df.id)}
         <strong>${esc(df.name)}</strong><em>${esc(df.desc)}</em>
         <span class="small">${open ? `Tips ×${df.tipMult}` : `Unlocks after ${df.careerShifts} shifts`}</span>
       </label>`;
     }).join('')}</div>
-    <h3 class="crew-h">Crew <span class="small">— 1 to 4 players on this screen. Gamepads detected: <b id="padn">${Input.padCount()}</b></span></h3>
+    <h3 class="crew-h">Crew <span class="small">1 to 4 players on this screen, gamepads found: <b id="padn">${Input.padCount()}</b></span></h3>
     ${crewRows(crew)}
     <div class="opts">
       ${career ? '' : `<label class="setup-mode">Mode: <select id="team">
@@ -244,9 +252,10 @@ function showSetup({ mode }) {
     <p class="small" id="warn"></p>
     <div class="row">
       <button id="b-back">Back</button>
-      <button id="b-go" class="primary">Start Shift</button>
+      <button id="b-go" class="primary">Start shift</button>
     </div>
   </div>`);
+  document.querySelectorAll('[data-face]').forEach(el => el.replaceWith(faceThumb(Looks.get(+el.dataset.face))));
   document.querySelectorAll('input[name=venue]').forEach(r => r.addEventListener('change', () => {
     document.querySelectorAll('.venue').forEach(l => l.classList.toggle('sel', l.querySelector('input').checked));
   }));
@@ -289,15 +298,15 @@ function showHub(tab = 'work') {
   if (!d) return showTitle();
   const daysToRent = ECONOMY.rentEvery - (d.day % ECONOMY.rentEvery);
   const rep = d.served ? Math.round(d.scoreSum / d.served) : 0;
-  const tabs = { work: 'Work a Shift', shop: 'Gear Shop', certs: 'Bar Certifications', book: 'Recipe Book' };
+  const tabs = { work: 'Work a shift', shop: 'Gear shop', certs: 'Bar certifications', book: 'Recipe book' };
   let body = '';
   if (tab === 'work') {
     const v = VENUES.find(x => x.id === d.venue) || VENUES[0];
     body = `<div class="card">
       <p>Today is <b>${DAYS[d.day % 7]}</b> (crowd: ${DAY_BUSY[d.day % 7] >= 1.3 ? '<b class="hot">slammed</b>' : DAY_BUSY[d.day % 7] >= 1 ? 'busy' : 'slow'}).
-      Your next shift: <b style="color:${v.pal.accent}">${esc(v.name)}</b> — $${v.wage}/hr + tips.</p>
+      Your next shift: <b>${esc(v.name)}</b> — $${v.wage}/hr + tips.</p>
       <p class="small">After every shift you pay ${money(ECONOMY.dailyLiving)} living costs. Rent of ${money(ECONOMY.rent)} is due every ${ECONOMY.rentEvery} days — can't pay it and you're evicted.</p>
-      <div class="row"><button id="b-shift" class="primary">Set up shift →</button></div></div>`;
+      <div class="row"><button id="b-shift" class="primary">Set up shift</button></div></div>`;
   } else if (tab === 'shop') {
     body = `<div class="grid">${UPGRADES.map(u => {
       const owned = d.upgrades[u.id];
@@ -308,10 +317,10 @@ function showHub(tab = 'work') {
     body = `<div class="grid">${VENUES.map(v => {
       const has = d.unlocked.includes(v.id);
       const can = d.cash >= v.unlock && d.shifts >= v.minShifts;
-      return `<div class="card shop" style="border-top:4px solid ${v.pal.accent}"><b>${esc(v.name)}</b>
+      return `<div class="card shop">${wall(v)}<b style="margin-top:8px">${esc(v.name)}</b>
         <p>${esc(v.culture)} · ${esc(v.city)}<br><span class="small">${esc(v.blurb)}</span></p>
         <p class="small">Pay $${v.wage}/hr · tips ~${Math.round(v.tipRate * 100)}%</p>
-        ${has ? '<button disabled>Certified ✓</button>' :
+        ${has ? '<button disabled>Certified</button>' :
           `<button data-cert="${v.id}" ${can ? '' : 'disabled'}>Certify ${money(v.unlock)}${d.shifts < v.minShifts ? ` · needs ${v.minShifts} shifts` : ''}</button>`}</div>`;
     }).join('')}</div>`;
   } else if (tab === 'book') {
@@ -328,7 +337,7 @@ function showHub(tab = 'work') {
     </div>
     <div class="tabs">${Object.entries(tabs).map(([k, n]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${n}</button>`).join('')}</div>
     ${body}
-    <div class="row"><button id="b-quit">Save & Quit to Title</button></div>
+    <div class="row"><button id="b-quit">Save and quit to title</button></div>
   </div>`);
   document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { Sfx.blip(); showHub(b.dataset.tab); }));
   document.querySelectorAll('[data-buy]').forEach(b => b.addEventListener('click', () => {
@@ -361,7 +370,7 @@ function showReport(R) {
     d.day++; d.shifts++; d.served += R.graded; d.scoreSum += R.avgScore * R.graded;
     d.bestShift = Math.max(d.bestShift || 0, R.score);
     d.history.push({ day: d.day, venue: R.venue.id, score: R.score, sales: R.sales, tips: R.tips });
-    if (d.cash < 0) over = { title: 'EVICTED', why: `You couldn't make rent. Money management matters as much as your Margaritas.` };
+    if (d.cash < 0) over = { title: 'Evicted', why: `You couldn't make rent. Money management matters as much as your Margaritas.` };
     if (over) Career.wipe(); else Career.save();
     careerBlock = over ? '' : `<div class="card"><h3>Pay</h3><table>${lines.map(([a, b, c]) =>
       `<tr><td>${a}</td><td class="small">${b}</td><td class="num ${c < 0 ? 'bad' : 'good'}">${money(c)}</td></tr>`).join('')}
@@ -373,11 +382,11 @@ function showReport(R) {
   // Personal best (solo / co-op only — a Sales Battle is about beating each other).
   const prevBest = R.versus ? null : bestScore(Game.lastCfg);
   const newBest = !R.versus && R.score > 0 && saveBest(Game.lastCfg, R.score);
-  const title = over ? over.title : R.versus ? `${winner.name} WINS!` : newBest ? 'NEW PERSONAL BEST!' : 'Time!';
+  const title = over ? over.title : R.versus ? `${winner.name} wins!` : newBest ? 'New personal best!' : 'Time!';
   const sub = over ? over.why : R.versus ? `${money(pScore(winner))} — top score in the Sales Battle`
     : `${R.venue.name} · ${R.difficulty.name} (${R.menuSize} drinks)${prevBest != null && !newBest ? ` · best to beat: ${money(prevBest)}` : ''}`;
   const pRows = R.players.filter(p => !p.ai || p.stats.restocks || p.stats.bussed).map(p => `<tr>
-      <td><b style="color:${p.color}">${esc(p.ai ? 'AI Barback' : p.name)}</b>${winner && winner.name === p.name ? ' 👑' : ''}${mvp && mvp.name === p.name ? ' ⭐ MVP' : ''}</td>
+      <td>${who(p.ai ? 'AI barback' : p.name, p.ai ? '#7a5440' : p.color)}${winner && winner.name === p.name ? '<span class="won">Winner</span>' : ''}${mvp && mvp.name === p.name ? '<span class="won">MVP</span>' : ''}</td>
       <td>${p.role}</td><td class="num"><b>${p.role === 'bartender' ? money(pScore(p)) : '—'}</b></td>
       <td class="num">${money(p.stats.sales)}</td><td class="num">${money(p.stats.tips)}</td>
       <td class="num">${p.stats.penalties ? `<span class="bad">${money(-p.stats.penalties)}</span>` : '—'}</td>
@@ -390,7 +399,7 @@ function showReport(R) {
     <h1 class="${over ? 'bad' : newBest || R.versus ? 'good' : ''}">${esc(title)}</h1>
     <p class="tag">${esc(sub)}</p>
     <div class="hub-top">
-      <div><div class="big" style="color:var(--gold)">${money(R.score)}</div><div class="small">score${newBest ? ' · NEW BEST' : ''}</div></div>
+      <div><div class="big">${money(R.score)}</div><div class="small">score${newBest ? ', new best' : ''}</div></div>
       <div><div class="big">${R.served}</div><div class="small">drinks · ${R.perfect} perfect</div></div>
       <div><div class="big">${R.served ? (ECONOMY.shiftSeconds / R.served).toFixed(1) + 's' : '—'}</div><div class="small">per drink</div></div>
       <div><div class="big">${money(R.sales)}</div><div class="small">sales</div></div>
@@ -399,15 +408,15 @@ function showReport(R) {
       <div><div class="big">${R.knockdowns}</div><div class="small">knockdowns · ${R.broken} glasses broken</div></div>
     </div>
     <div class="card"><h3>${R.versus ? 'Sales Battle standings' : 'Crew'}</h3>
-      <table><tr><th>Player</th><th>Role</th><th>Score</th><th>Sales</th><th>Tips</th><th>Penalties</th><th>Drinks</th><th>Accuracy</th><th>Restock/Bussed</th><th>Down/Crashes</th></tr>${pRows}</table></div>
+      <div class="scroll"><table><tr><th>Player</th><th>Role</th><th>Score</th><th>Sales</th><th>Tips</th><th>Penalties</th><th>Drinks</th><th>Accuracy</th><th>Restock/Bussed</th><th>Down/Crashes</th></tr>${pRows}</table></div></div>
     ${careerBlock}
     <div class="cols">
       <div class="card"><h3>Drink mistakes — study these</h3>${mistakes}</div>
       <div class="card"><h3>Guest incidents</h3>${incidents}</div>
     </div>
     <div class="row">
-      ${R.mode === 'career' ? (over ? '<button id="b-title" class="primary">Back to Title</button>' : '<button id="b-hub" class="primary">Continue</button>')
-        : '<button id="b-again" class="primary">Play Again</button><button id="b-title">Title</button>'}
+      ${R.mode === 'career' ? (over ? '<button id="b-title" class="primary">Back to title</button>' : '<button id="b-hub" class="primary">Continue</button>')
+        : '<button id="b-again" class="primary">Play again</button><button id="b-title">Title</button>'}
     </div>
   </div>`);
   on('b-hub', () => showHub());
@@ -418,7 +427,7 @@ function showReport(R) {
 function showPause() {
   const el = document.getElementById('pause');
   el.innerHTML = `<div class="screen small-screen"><h1>Paused</h1>
-    <div class="menu"><button id="p-resume" class="primary">Resume</button><button id="p-book">Recipe Book</button><button id="p-sound">Sound: ${Sfx.isMuted() ? 'off' : 'on'}</button>${TouchUI.canFullscreen ? '<button id="p-full">Full screen</button>' : ''}<button id="p-quit">Quit Shift (no pay)</button></div></div>`;
+    <div class="menu"><button id="p-resume" class="primary">Resume</button><button id="p-book">Recipe book</button><button id="p-sound">Sound: ${Sfx.isMuted() ? 'off' : 'on'}</button>${TouchUI.canFullscreen ? '<button id="p-full">Full screen</button>' : ''}<button id="p-quit">Quit shift (no pay)</button></div></div>`;
   el.classList.add('open');
   on('p-resume', resume);
   on('p-book', () => { resume(); toggleShiftBook(Game.S); });
@@ -433,105 +442,89 @@ function showPause() {
 function resume() { document.getElementById('pause').classList.remove('open'); Game.paused = false; }
 
 // ——— Character creator ————————————————————————————————————————————————
-const CREATOR_GROUPS = [
-  ['skin', 'Skin Tone', 'swatch'], ['hairColor', 'Hair Color', 'swatch'], ['hairStyle', 'Hairstyle', 'thumb'],
-  ['facialHair', 'Facial Hair', 'thumb'], ['face', 'Makeup & Face', 'thumb'], ['outfit', 'Shirt & Apron', 'outfit'],
-  ['head', 'Headwear', 'thumb'], ['eyes', 'Eyewear', 'thumb'], ['neck', 'Neckwear', 'thumb'], ['ears', 'Earrings', 'thumb'],
+// Everything is its own piece, so any item goes with any other: a category per kind of thing, and one row of buttons per slot.
+const CREATOR_TABS = [
+  ['outfits', 'Outfits', []],
+  ['hair', 'Hair and face', [['skin', 'Skin'], ['hairColor', 'Hair color'], ['hairStyle', 'Hairstyle'], ['facialHair', 'Facial hair'], ['face', 'Face'], ['tattoo', 'Tattoos']]],
+  ['clothes', 'Clothes', [['top', 'Tops'], ['vest', 'Waistcoats'], ['jacket', 'Jackets'], ['apron', 'Aprons'], ['bottoms', 'Bottoms'], ['shoes', 'Shoes']]],
+  ['extras', 'Extras', [['head', 'Hats and hair pieces'], ['eyes', 'Glasses'], ['neck', 'Ties'], ['necklace', 'Necklaces'], ['ears', 'Earrings'], ['nose', 'Nose'], ['watch', 'Watch'], ['tool', 'On the belt']]],
 ];
-
-// Small portrait of a look, used on the option buttons.
-function lookThumb(look, w = 64, h = 64) {
-  const c = document.createElement('canvas');
-  c.width = w * 2; c.height = h * 2; c.style.width = w + 'px'; c.style.height = h + 'px';
-  const x = c.getContext('2d');
-  x.scale(2, 2);
-  // Head-and-shoulders portrait.
-  const L = Object.assign({}, look, { skinColor: optColor('skin', look.skin) });
-  const outfit = LOOK_OPTIONS.outfit.find(o => o.id === look.outfit) || LOOK_OPTIONS.outfit[0];
-  x.save(); x.translate(w / 2, h / 2 + 4); x.scale(1.35, 1.35);
-  rr(x, -20, 14, 40, 20, 10); ink(x, outfit.shirt, 2.2);
-  drawNeckwear(x, L, 'front', 16);
-  drawHead(x, { look: L, expr: 'neutral' }, 'front', 0, -2, 0);
-  x.restore();
+function thumbCanvas(w, h, draw) {
+  const c = document.createElement('canvas'), k = 2;
+  c.width = w * k; c.height = h * k; c.style.width = w + 'px'; c.style.height = h + 'px';
+  const x = c.getContext('2d'); x.scale(k, k); draw(x);
   return c;
 }
+const optionThumb = (group, id, look) => thumbCanvas(80, 66, x => { x.translate(40, 33); x.scale(0.84, 0.84); drawOption(x, group, id, look); });
+const faceThumb = look => thumbCanvas(46, 46, x => { x.translate(22, 27); x.scale(0.72, 0.72); drawHead(x, { look: Object.assign({}, look, { skinColor: optColor('skin', look.skin) }), expr: 'neutral' }, 'front', 0); });
+const personThumb = look => thumbCanvas(104, 132, x => drawPerson(x, { x: 52, y: 125, s: 1.17, view: 'front', look, pose: 'idle', expr: 'neutral', outfit: 'bartender' }, 0));
 
 function showCreator(slot, back) {
   Game.state = 'menu';
-  let look = Looks.get(slot);
-  let view = 'spin', expr = 'happy';
-  const rebuild = () => {
-    show(`
-    <div class="screen creator">
-      <h1>Customize Bartenders</h1>
-      <div class="tabs">${[0, 1, 2, 3].map(i => `<button data-slot="${i}" class="${i === slot ? 'on' : ''}" style="${i === slot ? `background:${PLAYER_COLORS[i]};border-color:${PLAYER_COLORS[i]};color:#fff` : ''}">P${i + 1}</button>`).join('')}</div>
-      <div class="cc">
-        <div class="cc-left">
-          <canvas id="cc-canvas" width="720" height="840"></canvas>
-          <div class="chips">${['spin', 'front', 'side', 'back'].map(v => `<button class="mini ${v === view ? 'on' : ''}" data-view="${v}">${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}</div>
-          <div class="chips">${EXPRESSIONS.map(e => `<button class="mini ${e === expr ? 'on' : ''}" data-expr="${e}">${e[0].toUpperCase() + e.slice(1)}</button>`).join('')}</div>
-        </div>
-        <div class="cc-right">
-          ${CREATOR_GROUPS.map(([g, label, kind]) => `<h3>${label}</h3><div class="opts-row" data-group="${g}" data-kind="${kind}">${LOOK_OPTIONS[g].map(o => {
-            const sel = look[g] === o.id ? 'sel' : '';
-            if (kind === 'swatch') return `<button class="swatch ${sel}" data-id="${o.id}" title="${esc(o.name)}" style="background:${o.color}"></button>`;
-            if (kind === 'outfit') return `<button class="outfit ${sel}" data-id="${o.id}" title="${esc(o.name)}"><span style="background:${o.shirt}"></span><span style="background:${o.apron}"></span><em>${esc(o.name)}</em></button>`;
-            return `<button class="thumb ${sel}" data-id="${o.id}" title="${esc(o.name)}"><i></i><em>${esc(o.name)}</em></button>`;
-          }).join('')}</div>`).join('')}
-        </div>
+  const TURNS = [['front', 1], ['side', 1], ['back', 1], ['side', -1]];
+  let look = Looks.get(slot), tab = 'outfits', turn = 0, expr = 'neutral';
+  const $ = id => document.getElementById(id);
+  const wear = l => { look = l; Looks.set(slot, look); };
+  show(`
+  <div class="screen creator">
+    <div class="cc-head"><h1>Dress your bartenders</h1><div class="tabs" id="cc-slots"></div><button class="mini" id="cc-random">Surprise me</button></div>
+    <div class="cc">
+      <div class="cc-left">
+        <canvas id="cc-canvas" width="720" height="840"></canvas>
+        <div class="chips"><button class="mini" id="cc-turn">Turn</button><button class="mini" id="cc-expr" aria-label="Change expression">Mood</button><button class="mini primary" id="cc-done">Done</button></div>
       </div>
-      <div class="row">
-        <button id="cc-random">🎲 Randomize</button>
-        <button id="cc-reset">Reset</button>
-        <button id="cc-done" class="primary">Done</button>
-      </div>
-    </div>`);
-    // Portrait thumbnails show each option on the current look.
-    document.querySelectorAll('.opts-row[data-kind="thumb"]').forEach(row => {
-      row.querySelectorAll('button.thumb').forEach(b => b.querySelector('i').replaceWith(lookThumb(Object.assign({}, look, { [row.dataset.group]: b.dataset.id }))));
-    });
-    document.querySelectorAll('.opts-row button').forEach(b => b.addEventListener('click', () => {
-      Sfx.blip();
-      look = Object.assign({}, look, { [b.parentElement.dataset.group]: b.dataset.id });
-      Looks.set(slot, look);
-      const y = ui().scrollTop; rebuild(); ui().scrollTop = y;
-    }));
-    document.querySelectorAll('[data-slot]').forEach(b => b.addEventListener('click', () => { Sfx.blip(); slot = +b.dataset.slot; look = Looks.get(slot); rebuild(); }));
-    document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { Sfx.blip(); view = b.dataset.view; rebuild(); }));
-    document.querySelectorAll('[data-expr]').forEach(b => b.addEventListener('click', () => { Sfx.blip(); expr = b.dataset.expr; rebuild(); }));
-    on('cc-random', () => { look = randomLook(); Looks.set(slot, look); rebuild(); });
-    on('cc-reset', () => { look = Object.assign({}, DEFAULT_LOOKS[slot]); Looks.set(slot, look); rebuild(); });
-    on('cc-done', () => { Looks._cache = null; back(); });
-    animatePreview();
+      <div class="cc-right"><div class="tabs" id="cc-tabs"></div><div id="cc-opts"></div></div>
+    </div>
+  </div>`);
+  const slots = () => {
+    $('cc-slots').innerHTML = [0, 1, 2, 3].map(i => `<button class="mini ${i === slot ? 'on' : ''}" data-slot="${i}" aria-pressed="${i === slot}">P${i + 1}</button>`).join('');
+    $('cc-slots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { Sfx.blip(); slot = +b.dataset.slot; look = Looks.get(slot); slots(); options(); }));
   };
-  // Live preview: idle bob, blinking, and a slow turnaround in "spin" mode.
-  const animatePreview = () => {
-    const cv = document.getElementById('cc-canvas');
-    if (!cv) return;
-    const x = cv.getContext('2d');
-    const t0 = performance.now();
-    const tick = now => {
-      if (!document.body.contains(cv)) return;
-      const t = (now - t0) / 1000;
-      if (window.renderShift) { // 3D build: real turntable preview
-        const angle = view === 'spin' ? t * 0.9 : { front: 0, side: Math.PI / 2, back: Math.PI }[view];
-        x.setTransform(1, 0, 0, 1, 0, 0);
-        R3D.renderPreview(x, look, { angle, expr, t });
-        x.setTransform(2, 0, 0, 2, 0, 0);
-        text(x, `P${slot + 1}`, 24, 24, { size: 18, color: PLAYER_COLORS[slot], align: 'left' });
-        requestAnimationFrame(tick);
-        return;
-      }
-      x.setTransform(2, 0, 0, 2, 0, 0);
-      x.fillStyle = '#efe6d6'; x.fillRect(0, 0, 360, 420);
-      x.fillStyle = '#e4d8c3'; x.beginPath(); x.ellipse(180, 380, 120, 26, 0, 0, Math.PI * 2); x.fill();
-      let v = view, flip = 1;
-      if (view === 'spin') { const k = Math.floor(t / 1.4) % 4; v = ['front', 'side', 'back', 'side'][k]; flip = k === 3 ? -1 : 1; }
-      drawPerson(x, { x: 180, y: 380, s: 3.6, view: v, flip, look, pose: v === 'front' ? 'hip' : 'idle', outfit: 'bartender', expr, seed: slot }, t);
-      text(x, `P${slot + 1}`, 24, 24, { size: 18, color: PLAYER_COLORS[slot], align: 'left' });
-      requestAnimationFrame(tick);
-    };
+  // The small pictures use the person's own skin and hair, so they are redrawn when those change.
+  const options = () => {
+    $('cc-tabs').innerHTML = CREATOR_TABS.map(([id, name]) => `<button class="mini ${id === tab ? 'on' : ''}" data-tab="${id}" aria-pressed="${id === tab}">${name}</button>`).join('');
+    $('cc-tabs').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { Sfx.blip(); tab = b.dataset.tab; options(); }));
+    const el = $('cc-opts');
+    if (tab === 'outfits') {
+      el.innerHTML = `<h3>Start from a whole look</h3><div class="opts-row">${PRESETS.map(p => `<button class="thumb person" data-preset="${p.id}"><i></i><em>${esc(p.name)}</em></button>`).join('')}</div>
+        <p class="small">Then swap any piece under Hair and face, Clothes and Extras.</p>`;
+      el.querySelectorAll('[data-preset]').forEach(b => {
+        const p = PRESETS.find(q => q.id === b.dataset.preset);
+        b.classList.toggle('sel', Object.keys(p.look).every(g => p.look[g] === look[g]));
+        b.querySelector('i').replaceWith(personThumb(p.look));
+        b.addEventListener('click', () => { Sfx.blip(); wear(Object.assign({}, p.look)); el.querySelectorAll('.sel').forEach(q => q.classList.remove('sel')); b.classList.add('sel'); });
+      });
+      return;
+    }
+    el.innerHTML = CREATOR_TABS.find(t => t[0] === tab)[2].map(([g, label]) => `<h3>${label}</h3><div class="opts-row" data-group="${g}">${LOOK_OPTIONS[g].map(o => {
+      const cls = look[g] === o.id ? 'sel' : '', a = `data-id="${o.id}" aria-pressed="${look[g] === o.id}"`;
+      return o.color ? `<button class="swatch ${cls}" ${a} title="${esc(o.name)}" aria-label="${esc(o.name)}" style="background:${o.color}"></button>` : `<button class="thumb ${cls}" ${a}><i></i><em>${esc(o.name)}</em></button>`;
+    }).join('')}</div>`).join('');
+    const pictures = () => el.querySelectorAll('.thumb').forEach(b => b.firstElementChild.replaceWith(optionThumb(b.parentElement.dataset.group, b.dataset.id, look)));
+    pictures();
+    el.querySelectorAll('.opts-row button').forEach(b => b.addEventListener('click', () => {
+      Sfx.blip();
+      const g = b.parentElement.dataset.group;
+      wear(Object.assign({}, look, { [g]: b.dataset.id }));
+      b.parentElement.querySelectorAll('button').forEach(q => { q.classList.toggle('sel', q === b); q.setAttribute('aria-pressed', q === b); });
+      if (g === 'skin' || g === 'hairColor' || g === 'hairStyle') pictures();
+    }));
+  };
+  slots(); options();
+  on('cc-turn', () => { turn = (turn + 1) % TURNS.length; });
+  on('cc-expr', () => { expr = EXPRESSIONS[(EXPRESSIONS.indexOf(expr) + 1) % EXPRESSIONS.length]; });
+  on('cc-random', () => { wear(Object.assign(randomLook(), Math.random() < 0.35 ? { apron: pick(LOOK_OPTIONS.apron).id } : {})); options(); });
+  on('cc-done', () => { Looks._cache = null; back(); });
+  const cv = $('cc-canvas'), x = cv.getContext('2d'), t0 = performance.now();
+  const tick = now => {
+    if (!document.body.contains(cv)) return;
+    const t = (now - t0) / 1000, [view, flip] = TURNS[turn];
+    x.setTransform(2, 0, 0, 2, 0, 0);
+    x.fillStyle = '#fbe3bb'; x.fillRect(0, 0, 360, 420);
+    x.fillStyle = '#f7d59c'; x.beginPath(); x.arc(180, 206, 158, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#e9bf83'; x.fillRect(0, 358, 360, 62);
+    drawPerson(x, { x: 180, y: 392, s: 3.55, view, flip, look, pose: view === 'front' ? 'hip' : 'idle', outfit: 'bartender', expr, seed: slot }, t);
     requestAnimationFrame(tick);
   };
-  rebuild();
+  requestAnimationFrame(tick);
 }

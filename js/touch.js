@@ -113,8 +113,15 @@ const TouchUI = (() => {
       once.left = true;   // a tap outside the list closes it, and then counts as an ordinary tap (below)
     }
     if (q.y < 46 * T.hudK + 2) return;   // the scoreboard
-    const hit = typeof R3D !== 'undefined' ? R3D.pick(q.x, q.y, Game.S) : null;
-    if (hit) target = { x: hit.x, y: hit.y, use: hit.use };
+    const hit = View.pick(q.x, q.y, Game.S);
+    if (hit) target = { x: hit.x, y: hit.y, use: hit.use, look: hit.look };
+  }
+
+  // The walk is over: face what was tapped, and use it.
+  function arrive(p) {
+    if (target.look) { const dx = target.look.x - p.x, dy = target.look.y - p.y, l = Math.hypot(dx, dy) || 1; p.fx = dx / l; p.fy = dy / l; }
+    if (target.use) once[target.use] = true;
+    target = null;
   }
 
   // ——— What the game reads every frame ———————————————————————————————
@@ -134,13 +141,13 @@ const TouchUI = (() => {
       if (p.stun > 0 || p.arrest) target = null;
       else {
         const dx = target.x - p.x, dy = target.y - p.y, d = Math.hypot(dx, dy), now = performance.now();
-        if (d <= 10) { if (target.use) once[target.use] = true; target = null; }
+        if (d <= 10) { arrive(p); }
         else {
           s.mx = dx / d; s.my = dy / d; s.analog = true;
           // Blocked (by another person, or a wall)? Give up after a moment, using the station if we got close.
           if (lastPos && Math.hypot(p.x - lastPos.x, p.y - lastPos.y) < 0.4) {
             if (!stuckSince) stuckSince = now;
-            if (now - stuckSince > 600) { if (d < 60 && target.use) once[target.use] = true; target = null; }
+            if (now - stuckSince > 600) { if (d < 60) arrive(p); else target = null; }
           } else stuckSince = 0;
           lastPos = { x: p.x, y: p.y };
         }

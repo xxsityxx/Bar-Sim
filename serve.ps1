@@ -1,4 +1,4 @@
-# Minimal static file server for playing/testing BarShift Rush in a browser.
+# Minimal static file server for playing/testing Bar-Sim in a browser.
 # Usage: powershell -ExecutionPolicy Bypass -File serve.ps1 [-Port 8777]
 param([int]$Port = 8777)
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -6,19 +6,11 @@ $types = @{ '.html' = 'text/html'; '.js' = 'text/javascript'; '.css' = 'text/css
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$Port/")
 $listener.Start()
-Write-Host "BarShift Rush running at http://localhost:$Port/"
+Write-Host "Bar-Sim running at http://localhost:$Port/"
 while ($listener.IsListening) {
   $ctx = $listener.GetContext()
   $path = [Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath.TrimStart('/'))
   if ($path -eq '') { $path = 'index.html' }
-  if ($ctx.Request.HttpMethod -eq 'POST' -and $path -eq 'layout') {
-    # The game's scene layout for the Blender preview (see blender/preview.py).
-    $body = (New-Object IO.StreamReader($ctx.Request.InputStream)).ReadToEnd()
-    [IO.File]::WriteAllText((Join-Path $root 'models\layout.json'), $body)
-    $ctx.Response.StatusCode = 204
-    $ctx.Response.Close()
-    continue
-  }
   $file = [IO.Path]::GetFullPath((Join-Path $root $path))
   if ($file.StartsWith($root) -and (Test-Path $file -PathType Leaf)) {
     $bytes = [IO.File]::ReadAllBytes($file)
