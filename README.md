@@ -82,7 +82,7 @@ Held upright, the game asks to be turned and pauses the shift. It also pauses wh
 | `js/input.js` | Keyboard + gamepad mapping for 4 players. Touch is merged into player 1 here. |
 | `js/mouse.js` | The mouse for player 1: click a part of the well, a list line or a guest; hold to shake. Steps aside once touch is in use. |
 | `js/touch.js` | Touch controls: floating joystick, USE / GUEST / RUN, tap-to-walk, tap-to-use, hold-to-shake, tap a drink-list item, rotate prompt, full screen. Only active on touch screens (or `?touch=1`). |
-| `js/audio.js` | Placeholder synthesized SFX, plus the looping bar chatter and the music, all from `audio/`: the menu theme (`MENU_THEME`), and under a shift the bar's own song (`music` in `VENUES`, `js/data.js`; all six have one) or, for a bar without one, `SHIFT_MUSIC`. Songs under a shift are slightly muffled, as if a DJ were playing in the room (`ROOM`); the menu theme is not. The sound on/off choice is remembered. |
+| `js/audio.js` | Placeholder synthesized SFX, plus the looping bar chatter and the music, all from `audio/`: the menu theme (`MENU_THEME`), and under a shift the bar's own song (`music` in `VENUES`, `js/data.js`; all six have one) or, for a bar without one, the muffled `SHIFT_MUSIC`. The sound on/off choice is remembered. |
 
 
 ## Art direction
