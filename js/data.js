@@ -224,7 +224,7 @@ const VENUES = [
   { id: 'lounge', name: 'Skyline Lounge', culture: 'Modern Cocktail Lounge', city: 'Las Vegas, NV',
     blurb: 'High volume, high expectations. The whole classic menu, all night long.',
     menu: ['cosmopolitan', 'espresso_martini', 'moscow_mule', 'margarita', 'old_fashioned', 'martini', 'aperol_spritz', 'negroni'],
-    music: { url: 'audio/skyline-lounge.mp3', vol: 0.25, xfade: 0.02 },
+    music: { url: 'audio/skyline-lounge.mp3', vol: 0.2, xfade: 0.02 },
     wage: 12, tipRate: 0.22, spawn: 7.5, patience: 70, unlock: 900, minShifts: 10,
     pal: { wall: '#7793b5', floor: '#a9b7c6', floor2: '#9fadbd', counter: '#4c5878', top: '#7c8daf', accent: '#f2785f', mat: '#3a4460', art: 'skyline' } },
 ];

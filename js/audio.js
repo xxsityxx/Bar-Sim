@@ -8,7 +8,11 @@ const CHATTER = { url: 'audio/bar-chatter.mp3', vol: 0.35, xfade: 3 };
 // loop (instead of xfade): seconds from one start to the next, for a song whose last chord should ring out over its first bar.
 // The menu theme is 25 bars at 112.6 bpm. A new song needs its own loop length, or just an xfade.
 const MENU_THEME = { url: 'audio/menu-theme.mp3', vol: 0.3, loop: 53.286 };
-const SHIFT_MUSIC = { url: 'audio/shift-music.mp3', vol: 0.35, xfade: 0.01, lowpass: 700 };      // muffled, as if from the bar's speakers
+const SHIFT_MUSIC = { url: 'audio/shift-music.mp3', vol: 0.2, xfade: 0.01 };
+// Songs under a shift sound like a DJ playing in the room, not like headphones: the top is softened, the bass comes through, and
+// the room answers a little. cutoff: Hz above which the song fades away (lower is more muffled); bass: dB; echo: how much of the
+// room is mixed in; size: seconds the room rings. It hardly changes how loud a song is, unless the song is mostly bass.
+const ROOM = { cutoff: 1800, bass: 3, echo: 0.35, size: 0.5 };
 
 const Sfx = (() => {
   let ctx = null;
@@ -58,18 +62,25 @@ const Sfx = (() => {
     }).catch(e => console.warn('Could not load ' + def.url, e));
     return track;
   }
-  function start(track) {
+  // Passes a song through the bar it is playing in (see ROOM).
+  let echoes = null;
+  function inRoom(a, from) {
+    const bass = a.createBiquadFilter(), top = a.createBiquadFilter(), room = a.createConvolver(), wet = a.createGain(), out = a.createGain();
+    bass.type = 'lowshelf'; bass.frequency.value = 120; bass.gain.value = ROOM.bass;
+    top.type = 'lowpass'; top.frequency.value = ROOM.cutoff; top.Q.value = -3;      // in dB: no bump at the cutoff
+    if (!echoes) {      // echoes off the walls: noise that dies away, different in each ear
+      echoes = a.createBuffer(2, Math.round(ROOM.size * a.sampleRate), a.sampleRate);
+      for (let c = 0; c < 2; c++) { const d = echoes.getChannelData(c), early = Math.round(0.012 * a.sampleRate); for (let i = early; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-6 * i / d.length); }
+    }
+    room.buffer = echoes; wet.gain.value = ROOM.echo;
+    from.connect(bass).connect(top); top.connect(out); top.connect(room).connect(wet).connect(out);
+    return out;
+  }
+  function start(track, room) {
     const src = ctx.createBufferSource(), gain = ctx.createGain();
     src.buffer = track.buf; src.loop = true; src.loopStart = track.from; src.loopEnd = track.to;
-    let out = src;
-    // Two filters in a row: one alone still leaves too much top end to sound far away.
-    for (let i = 0; track.def.lowpass && i < 2; i++) {
-      const f = ctx.createBiquadFilter();
-      f.type = 'lowpass'; f.frequency.value = track.def.lowpass;
-      out = out.connect(f);
-    }
     gain.gain.value = 0;
-    out.connect(gain).connect(ctx.destination);
+    (room ? inRoom(ctx, src) : src).connect(gain).connect(ctx.destination);
     src.start();
     return { src, gain, vol: 0 };
   }
@@ -101,7 +112,7 @@ const Sfx = (() => {
       songs.set(def.url, load(def));
     }
     const song = songs.get(def.url);
-    if (!playing && song.buf && ctx.state === 'running') playing = { key, voice: start(song) };
+    if (!playing && song.buf && ctx.state === 'running') playing = { key, voice: start(song, def !== MENU_THEME) };
     if (playing) setVol(playing.voice, level * def.vol, 0.1);
   }
   return {
