@@ -439,7 +439,7 @@ function drawPanel(ctx, S, p) {
   // Sit beside the player so the bar stays visible.
   const x0 = p.span ? p.span.x0 - 6 : p.x - 40 * k, x1 = p.span ? p.span.x1 + 6 : p.x + 40 * k;   // a well's list goes beside the whole well
   const x = x1 + w < W - 6 ? x1 : x0 - w, cells = [];
-  const top = 46 * k + 6;
+  const top = Math.max(46 * k + 6, Math.min(p.top || 0, H - h - 6));      // clear of the guests, who can be clicked while a list is open
   const y = clamp(p.y - 60 * k - h / 2, top, Math.max(top, H - h - 6));
   rr(ctx, x, y, w, h, 12 * k); ink(ctx, PAPER, 3.5, p.color);
   ctx.font = `800 ${12 * k}px ${FONT}`; const tw = ctx.measureText(header).width + 18 * k;

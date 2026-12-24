@@ -27,9 +27,9 @@ Then open http://localhost:8777. Opening `index.html` directly from disk also wo
 
   The stations only stock what the shift's menu needs, so harder levels also mean fuller stations. Quick Play and Training let you pick any level.
 - **The bar:** guests stand at the bar top along the top of the screen. Under it, facing them, are **2 wells** with the sink and the glass washer between them. A well is one stainless cocktail station: the **rail** (a steel drip mat) along the top, the garnish tray with the prep top (Tools) in front of it, the ice bin, the soda gun on the right, and the bottles along the front, **mixers on the left half and liquor on the right**. On the wall behind each well are a glass rack and a POS. One or two bartenders take a well each; with three or four they share, each with their own place on the rail. Ice, bottles, mixers and garnish are stocked per well, so the barback restocks each one. A bartender can use either well but only ring in at their own POS (a POS nobody is assigned to is free to use).
-- **Drink building:** drinks are built **on the rail**, not in the hand. Pick the shaker tin or mixing glass from Tools, or a glass from the rack: it goes on the rail, and ice, mixers, liquor and soda go into it there (a ring marks what the next ingredient goes into). Hold on Tools, or on the tin, to shake or stir; pick a glass and the tin is strained into it; garnish; then serve it straight off the rail with the guest button, or pick it up and walk it to a guest further along. The sink tips out whatever is on the rail. Drinks are graded on the **combination** of ingredients, plus glass, ice, method and garnish. Measures still appear in the recipe book as real-world reference.
+- **Drink building:** drinks are built **on the rail**, not in the hand. Pick the shaker tin or mixing glass from Tools, or a glass from the rack: it goes on the rail, and ice, mixers, liquor and soda go into it there (a ring marks what the next ingredient goes into). Hold on Tools, or on the tin, to shake or stir; pick a glass and the tin is strained into it; garnish; then **click (or tap) the guest it is for**: the bartender takes it off the rail and hands it over, and walks there by themselves if the guest is further along (`tendGuest()` in `js/shift.js`; moving cancels it). The sink tips out whatever is on the rail. Drinks are graded on the **combination** of ingredients, plus glass, ice, method and garnish. Measures still appear in the recipe book as real-world reference.
 - **Watch the tin:** frost creeps up the tin (or mixing glass) as you shake or stir. When it glows and sparkles, it's ready. Keep going and it turns blue and drips, which means over-diluted and a point penalty.
-- **Guests:** they stand at the bar, hold their drink while they sip it, and set the empty glass back on the bar. Somebody has to bus it to the washer before that spot can be served again.
+- **Guests:** they stand at the bar, hold their drink while they sip it, and set the empty glass back on the bar. Somebody has to bus it to the washer, or the clean ones run out. It does not stop that guest being served.
 - **Ring it in:** serving doesn't make money until you ring the drink in at the POS. If the guest leaves first, it's a free drink and a complaint.
 - **Speed scoring:** every shift is **5 minutes**. Score = sales + tips (rung in at the POS), and tips depend heavily on speed: a guest served instantly tips about 5× more than one left waiting. A sent-back drink earns nothing. Serving a minor (−$50) or an intoxicated guest (−$25) brings 3 cops sprinting in, with sirens: the bartender drops what they were holding and is stuck in a cartoon brawl cloud for 3 seconds. Your personal best is saved for each bar and difficulty.
 - **Responsible service:** card guests flagged "ID?" and cut off intoxicated guests.
@@ -51,7 +51,7 @@ Tab (or gamepad Y) opens the recipe book; the bar keeps running while it's open.
 
 ### Mouse (player 1)
 
-Standing at a well, click the part you want: garnish, tools, ice, mixers, liquor, soda or the rail. Nobody has to shuffle along the bar for it. Hold the button on Tools, or on the tin, to shake or stir. Click a line of a list to pick it, or away from the list to close it. The glass rack, POS, sink, washer and the guest across the bar work the same way when they are within reach. Walking is still on the keys.
+Standing at a well, click the part you want: garnish, tools, ice, mixers, liquor, soda or the rail. Nobody has to shuffle along the bar for it. Hold the button on Tools, or on the tin, to shake or stir. Click a line of a list to pick it, or away from the list to close it. The glass rack, POS, sink and washer work the same way when they are within reach. **Click any guest, near or far, to serve them the drink you made**; the same click checks an ID, cuts them off or clears their empty glass when that is what they need, and the sign on them says which. Walking is otherwise still on the keys.
 
 ### Phone and tablet (one player, landscape)
 
@@ -62,7 +62,8 @@ A phone (short side under 600 px) gets a **compact bar**: the same 2 wells, 8 gu
 | Walk | drag anywhere on the bar (a joystick appears under your thumb), or tap the floor to walk there |
 | Use a station | tap it (part of a well, the glass rack, the POS...): if it is out of reach you walk there first, then its list opens. Press and hold on Tools, or on the tin, to shake or stir. Tap an item to pick it; tap anywhere else to close the list (and carry on with that tap) |
 | USE button | does what Space does; hold it at Tools to shake or stir |
-| GUEST button / tap a guest | serves, clears a glass, checks ID or cuts off, like Q |
+| Tap a guest | serves them the drink you made, wherever they are along the bar (or clears a glass, checks ID, cuts off) |
+| GUEST button | the same, for the guest in front of you, like Q |
 | RUN button | sprint while held |
 | Book, Pause | top right, under the scoreboard |
 

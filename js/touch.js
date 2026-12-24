@@ -1,8 +1,8 @@
 // Bar-Sim — touch play, for phones and tablets (one player).
 //   · Drag anywhere on the bar to walk: a floating joystick appears under your thumb.
 //   · Standing at a well, tap any part of it to use it on the spot; hold a finger on Tools to shake or stir.
-//   · Tap the floor to walk there. Tap a station further off (a glass rack, the POS...) to walk there and use it. Tap a guest to
-//     walk to them and serve, clear their glass, check ID or cut them off, whichever the Guest button would do.
+//   · Tap the floor to walk there. Tap a station further off (a glass rack, the POS...) to walk there and use it. Tap any guest
+//     to serve them the drink you made (the bartender walks over if they have to), clear their glass, check ID or cut them off.
 //   · USE (hold to shake or stir), GUEST and RUN buttons sit under the right thumb. Book and Pause sit at the top right.
 //   · In a drink list, tap a row to pick it. Tap anywhere else to close the list.
 // Only switched on for touch screens (or with ?touch=1 in the address, to try it with a mouse). Everything funnels into the

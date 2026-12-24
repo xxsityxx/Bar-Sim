@@ -68,7 +68,7 @@ const Input = (() => {
         s.at = t.at;
       }
       const m = MouseUI.input();      // the mouse is player 1's too
-      if (m) { s.act = s.act || m.act; s.alt = s.alt || m.alt; s.left = s.left || m.left; s.at = m.at; s.pickRow = m.pickRow; }
+      if (m) { s.act = s.act || m.act; s.left = s.left || m.left; s.at = m.at; s.pickRow = m.pickRow; }
     }
     if (!stick) {
       s.mx = (s.right ? 1 : 0) - (s.left ? 1 : 0);

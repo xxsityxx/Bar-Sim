@@ -100,7 +100,7 @@ function showHowTo() {
       <li><b>Walk:</b> drag anywhere on the bar, or just <b>tap</b> where you want to go.</li>
       <li><b>Use a station:</b> tap it (part of a well, the glass rack, the POS…). If it is out of reach you walk over first, then its list opens. <b>Tap an item</b> to pick it; tap anywhere else to close the list.</li>
       <li><b>USE</b> does the same as tapping the station you are standing at. To shake or stir, <b>press and hold</b> on Tools or on the tin.</li>
-      <li><b>GUEST</b> serves, clears a glass, checks ID or cuts off the guest in front of you. You can also tap the guest.</li>
+      <li><b>Serve:</b> tap the guest the drink is for, anywhere along the bar. You walk over by yourself if you need to. <b>GUEST</b> does the same for whoever is in front of you.</li>
       <li><b>RUN</b> sprints while you hold it. <b>Book</b> opens the recipes and <b>Pause</b> stops the clock.</li></ul></div>` : ''}
     <div class="cols">
       <div class="card">
@@ -110,7 +110,7 @@ function showHowTo() {
           <li>Drinks are built on the <b>rail</b>, the steel mat along the top of the well. <b>Shaken or stirred?</b> Pick the <b>shaker tin</b> or <b>mixing glass</b> from Tools. <b>Built in the glass?</b> Turn around and pick the glass. Either one goes on your rail.</li>
           <li>Add <b>ice</b> and each <b>ingredient</b>. They go into whatever is on the rail, and the right measure pours itself. Get the <b>combination</b> right: a missing or extra ingredient ruins it.</li>
           <li><b>Hold</b> on Tools, or on the tin itself, until it <b>frosts over and sparkles</b>, then stop! Keep going and it is over-diluted. Then pick a glass, and the drink is <b>strained</b> into it on the rail.</li>
-          <li><b>Garnish</b> the glass, then serve the guest across the bar with <b>${TouchUI.on ? 'GUEST' : 'Q'}</b>, or by ${TouchUI.on ? 'tapping' : 'clicking'} them. If they are further along, take the drink off the rail and walk it over. The same button clears dirty glasses, checks ID and cuts guests off. The prompt shows which.</li>
+          <li><b>Garnish</b> the glass, then <b>${TouchUI.on ? 'tap' : 'click'} the guest it is for</b>. You take it off the rail and hand it over, and walk there first if they are further along. ${TouchUI.on ? 'Tapping' : 'Clicking'} a guest also checks an ID, cuts them off or clears their empty glass: the sign on them says which.${TouchUI.on ? '' : ' On the keys, <b>Q</b> does it for the guest in front of you.'}</li>
           <li><b>Ring it in at your own POS.</b> No ring, no sale — if the guest leaves first, it's a free drink and a complaint.</li>
         </ol>
       </div>
@@ -120,8 +120,8 @@ function showHowTo() {
           <li>Every shift is <b>5 minutes</b>. <b>Score = sales + tips</b> — rung in at the POS.</li>
           <li><b>Speed pays:</b> serve a guest fast and they tip up to 5× more than one left waiting.</li>
           <li>Wrong drink? It is sent back: no sale, no tip.</li>
-          <li><b>ID?</b> guests: press use on their mat to check ID. Serve a <b>minor</b> and <b>the cops rush in</b> — you're stuck in a brawl for 3 seconds and lose <b>$${PENALTY.minor}</b>.</li>
-          <li>Serving an <b>intoxicated</b> guest brings the cops too, and costs <b>$${PENALTY.drunk}</b>. Cut them off with <b>Q</b> instead.</li>
+          <li><b>ID?</b> guests: ${TouchUI.on ? 'tap' : 'click'} them to check ID <b>before you pick up their drink</b>. Serve a <b>minor</b> and <b>the cops rush in</b> — you're stuck in a brawl for 3 seconds and lose <b>$${PENALTY.minor}</b>.</li>
+          <li>Serving an <b>intoxicated</b> guest brings the cops too, and costs <b>$${PENALTY.drunk}</b>. ${TouchUI.on ? 'Tap' : 'Click'} them to cut them off instead.</li>
           <li>Beat your <b>personal best</b> for each bar and difficulty — or beat your friends in a Sales Battle.</li>
         </ul>
       </div>
@@ -130,7 +130,7 @@ function showHowTo() {
         <ul>
           <li>Ice, bottles, juice and garnish <b>run out</b>. Glasses come back <b>dirty</b>.</li>
           <li>Barbacks grab supplies from the <b>Stockroom</b> and deliver them to the station, and bus dirty glasses to the <b>Glass Washer</b>.</li>
-          <li>Guests set their <b>empty glasses back on the bar</b>. Bus them to the washer — you can't serve that spot until it's clear.</li>
+          <li>Guests set their <b>empty glasses back on the bar</b>. Bus them to the washer, or you run out of clean ones.</li>
           <li>Everyone can <b>sprint</b> (Shift) on a stamina bar, and barbacks sprint fastest. But a sprinting barback who crashes into a bartender knocks them to the floor, dropping (and smashing) whatever they held.</li>
           <li>No human barback? An AI barback works the shift.</li>
         </ul>

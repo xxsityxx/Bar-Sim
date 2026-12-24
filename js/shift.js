@@ -461,8 +461,7 @@ function updateCustomers(S, dt) {
       // Guest sets the empty glass back on the bar for the barback / bartender to bus.
       if (c.t >= 0.6) {
         if (c.glass) {
-          if (mat.slot && mat.slot.kind === 'dirty') mat.slot.list.push(c.glass.type);
-          else mat.slot = { kind: 'dirty', list: [c.glass.type] };
+          leaveDirty(mat, c.glass.type);
           c.glass = null;
         }
         c.drinks++;
@@ -494,22 +493,21 @@ function updateCustomers(S, dt) {
   }
 }
 
-function serveDrink(S, p, mat) {
-  const c = S.customers[mat.seat];
-  const glass = p.held;
-  if (!c || c.state !== 'waiting') return say(p, 'Nobody is waiting here');
-  if (mat.slot) return say(p, 'Clear the dirty glass first!');
-  if (total(glass) <= 0) return say(p, "That glass is empty!");
+// An empty glass on the bar in front of a guest, waiting to be bussed.
+function leaveDirty(mat, type) {
+  if (mat.slot) mat.slot.list.push(type); else mat.slot = { kind: 'dirty', list: [type] };
+}
 
-  p.held = null;
-  mat.slot = glass;
+// Hands a drink to a guest. An old glass still in front of them does not stop it.
+function serveDrink(S, p, mat, glass) {
+  const c = S.customers[mat.seat];
   const r = RECIPES[c.order];
 
   // Responsible service checks come first.
   if (c.age < 21) {
     customerSay(c, 'Sweet, they didn\'t card me!');
     penalty(S, p, PENALTY.minor, `Served a minor (age ${c.age})`);
-    mat.slot = { kind: 'dirty', list: [glass.type] };
+    leaveDirty(mat, glass.type);
     customerLeave(S, c, 'happy');
     return;
   }
@@ -529,7 +527,7 @@ function serveDrink(S, p, mat) {
     floater(S, mat.x + 50, mat.y - 10, `Sent back (${g.score}%)`, '#ffb09a');
     complaint(S, p, `Sent back a ${r.name}: ${g.issues[0] ? g.issues[0].text : 'wrong drink'}`);
     emote(p, 'frustrated', 2);
-    mat.slot = { kind: 'dirty', list: [glass.type] };
+    leaveDirty(mat, glass.type);
     customerLeave(S, c, 'angry');
     return;
   }
@@ -550,7 +548,7 @@ function serveDrink(S, p, mat) {
   c.mood = g.score >= 85 ? 'happy' : 'neutral';
   if (g.score >= 95) emote(p, 'happy', 1.5);
   // The guest picks the drink up and holds it until it's finished.
-  mat.slot = null; c.glass = glass;
+  c.glass = glass;
   c.state = 'drinking'; c.t = 0; c.drinkTime = 10 + Math.random() * 8;
   c.servedBy = p.idx;
 }
@@ -577,8 +575,9 @@ function findTarget(S, p) {
 }
 
 // Could they use this without taking a step? Standing at a well, everything in it is within reach. Mouse and touch use this.
+// A guest always counts: click one and the bartender goes over by themselves (tendGuest).
 function canReach(S, p, s) {
-  if (s.type === 'mat') return p.guest === s;
+  if (s.type === 'mat') return true;
   return distToRect(p.x, p.y, s.zone ? S.wellSpans[s.well] || s.zone : s) <= PLAYER_R + REACH;
 }
 
@@ -741,12 +740,7 @@ function interact(S, p, s = p.target) {
         return say(p, 'Counter is taken');
       }
       return;
-    case 'mat': {
-      const c = S.customers[s.seat];
-      if (h && h.kind === 'glass') {
-        if (p.role === 'barback') return say(p, 'Only bartenders serve drinks');
-        return serveDrink(S, p, s);
-      }
+    case 'mat': {      // bussing; everything else to do with a guest is in tendGuest()
       if (s.slot && s.slot.kind === 'dirty') {
         const cap = p.role === 'barback' ? 5 : 2;
         if (!h) { p.held = { kind: 'dirty', list: s.slot.list.slice(0, cap) }; s.slot.list.splice(0, cap); }
@@ -754,16 +748,7 @@ function interact(S, p, s = p.target) {
         else return say(p, 'Hands are full');
         if (!s.slot.list.length) s.slot = null;
         Sfx.pick();
-        return;
       }
-      if (!h && c && c.state === 'waiting' && c.looksYoung && !c.idChecked) {
-        c.idChecked = true;
-        if (c.age < 21) { customerSay(c, '…it\'s a real ID, I swear.', 3); floater(S, s.x + 50, s.y - 10, `ID: AGE ${c.age} — UNDER 21!`, '#ffb09a'); }
-        else { customerSay(c, 'Here you go.', 1.5); floater(S, s.x + 50, s.y - 10, `ID OK — age ${c.age}`, '#c9efb0'); }
-        Sfx.blip();
-        return;
-      }
-      if (!h && c && c.state === 'waiting') return say(p, `${RECIPES[c.order].name} — check the recipe book (Tab)`);
       return;
     }
   }
@@ -791,49 +776,102 @@ function deliver(S, p, s, supply) {
 }
 
 // ——— Across the bar ————————————————————————————————————————————————
-// The well sits between the bartender and the guests, so guests get their own button: from the
-// well side of the lane, the secondary button deals with whoever is directly across the bar.
+// The wells sit between the bartenders and the guests, so guests are dealt with across the bar: click or tap any of them, or press
+// the guest button for the one straight ahead. The bartender does whatever that guest needs, and walks over first if they have to.
+const AT_BAR = LANE_Y0 + PLAYER_R + REACH;      // no further than this from the bar, they can reach across it
+const PASS = 160;                               // how far along it they can hand something without taking a step
+const seatX = mat => mat.x + mat.w / 2;
+
+// The guest straight ahead of someone at the bar.
 function guestMat(S, p) {
-  if (p.y > LANE_Y0 + PLAYER_R + 26) return null;
+  if (p.y > AT_BAR) return null;
   let best = null, bd = 1e9;
   for (const s of S.stations) {
     if (s.type !== 'mat') continue;
-    const d = Math.abs(s.x + s.w / 2 - p.x);
+    const d = Math.abs(seatX(s) - p.x);
     if (d < bd) { bd = d; best = s; }
   }
   return best;
 }
 
-// What the button would do right now ('' = nothing), also shown as the on-screen prompt.
-function guestAct(S, p, mat) {
-  const c = S.customers[mat.seat], h = p.held, waiting = c && c.state === 'waiting';
-  if (mat.slot && mat.slot.kind === 'dirty') {
-    const cap = p.role === 'barback' ? 5 : 2;
-    if (!h || (h.kind === 'dirty' && h.list.length < cap)) return 'clear';
+// The drink they would give this guest: the one in their hand, or else a glass on a rail. With one on each rail, it is the
+// one that suits the order better. n: whose rail it is on, or null.
+function drinkFor(S, p, c) {
+  const h = p.held;
+  if (h && h.kind === 'glass') return total(h) > 0 ? { v: h, n: null } : null;
+  const here = wellAt(S, p);
+  let best = null, top = -1;
+  for (let n = 0; n < S.wells.length; n++) {
+    const v = railGlass(S, p, n);
+    if (!v || total(v) <= 0) continue;
+    const fit = gradeDrink(v, c.order).score + (n === here ? 0.5 : 0);
+    if (fit > top) { top = fit; best = { v, n }; }
   }
-  if (p.role === 'barback') return '';
-  if (waiting && h && h.kind === 'glass') return 'serve';
-  if (waiting && !h && c.looksYoung && !c.idChecked) return 'id';
-  if (waiting && !h && (c.drunk || (c.age < 21 && c.idChecked))) return 'cutoff';
-  if (waiting && !h && ready(S, p)) return 'serve';      // straight off the rail
+  return best;
+}
+
+// What seeing to this guest would do right now ('' = nothing), also shown on screen.
+function guestAct(S, p, mat) {
+  const c = S.customers[mat.seat], h = p.held;
+  if (p.role !== 'barback' && c && c.state === 'waiting') {
+    const drink = drinkFor(S, p, c);
+    if (drink && drink.v === h) return 'serve';
+    if (c.looksYoung && !c.idChecked) return 'id';
+    if (c.drunk || c.age < 21) return 'cutoff';
+    if (drink) return 'serve';      // straight off the rail
+  }
+  if (mat.slot && (!h || (h.kind === 'dirty' && h.list.length < (p.role === 'barback' ? 5 : 2)))) return 'clear';
   return '';
 }
 
-// The finished drink on the rail in front of them, if there is one.
-function ready(S, p) {
-  const n = wellAt(S, p), glass = railGlass(S, p, n);
-  return glass && total(glass) > 0 && !railTool(S, p, n) ? glass : null;
-}
-
-function guestAction(S, p) {
-  const mat = p.guest;
+// Clicked, tapped, or the guest button: make up their mind what to do. tendGuest() then does it.
+function guestAction(S, p, mat = p.guest) {
+  p.panel = null;
   if (!mat) return;
   const act = guestAct(S, p, mat), c = S.customers[mat.seat];
-  if (act === 'serve' && !p.held) { const glass = ready(S, p); if (mat.slot) return say(p, 'Clear the dirty glass first!'); offRail(S, wellAt(S, p), glass); p.held = glass; }
-  if (act === 'clear' || act === 'serve' || act === 'id') return interact(S, p, mat);
-  if (act === 'cutoff') return cutOff(S, c, mat);
-  if (p.held && p.held.kind === 'glass' && mat.slot) return say(p, 'Clear the dirty glass first!');
-  if (c && c.state === 'waiting' && !p.held) say(p, RECIPES[c.order].name, 1.2);
+  if (act) { p.goal = { mat, c, act, t: 0, took: false }; p.focus = null; return; }
+  p.goal = null;
+  if (mat.slot) return say(p, 'Hands are full');
+  if (!c || c.state !== 'waiting') return;
+  if (p.role === 'barback') return say(p, 'Only bartenders serve drinks');
+  if (p.held && p.held.kind === 'glass') return say(p, 'That glass is empty!');
+  const tool = S.wells.map((w, n) => railTool(S, p, n)).find(v => v && total(v) > 0);
+  if (tool) return say(p, tool.method ? 'Get a glass to strain into' : tool.kind === 'tin' ? 'Shake it first' : 'Stir it first');
+  say(p, `Make a ${RECIPES[c.order].name} first`);
+}
+
+// One frame of seeing to a guest: fetch the drink if it is on a rail, walk until the guest is within reach, and do it.
+function tendGuest(S, p, dt) {
+  const g = p.goal, { mat, c, act } = g, stop = () => { p.goal = null; move(S, p, 0, 0, false, dt); };
+  if ((S.customers[mat.seat] || null) !== (c || null) || guestAct(S, p, mat) !== act) { if (act === 'serve' && c.state === 'leaving') say(p, 'Too late, they left'); return stop(); }
+  if ((g.t += dt) > 6) return stop();      // something is in the way
+  const go = x => {
+    const [mx, my] = aiSteer(p, clamp(x, FLOOR.x0 + PLAYER_R, FLOOR.x1 - PLAYER_R), LANE_Y0 + PLAYER_R + 4);
+    move(S, p, mx, my, false, dt);
+  };
+  const drink = act === 'serve' ? drinkFor(S, p, c) : null;
+  if (drink && drink.n != null && !g.took) {
+    const sp = S.wellSpans[drink.n];
+    if (distToRect(p.x, p.y, sp) > PLAYER_R + REACH) return go(sp.x + sp.w / 2);
+    g.took = true;
+    if (!p.held) { offRail(S, drink.n, drink.v); p.held = drink.v; Sfx.pick(); }      // with their hands full, it goes along on the bar
+  }
+  if (p.y > AT_BAR || Math.abs(seatX(mat) - p.x) > PASS) return go(seatX(mat));
+  stop();
+  p.fx = 0; p.fy = -1;
+  if (act === 'serve') {
+    if (p.held === drink.v) p.held = null; else offRail(S, drink.n, drink.v);
+    serveDrink(S, p, mat, drink.v);
+  } else if (act === 'clear') interact(S, p, mat);
+  else if (act === 'id') cardGuest(S, c, mat);
+  else cutOff(S, c, mat);
+}
+
+function cardGuest(S, c, s) {
+  c.idChecked = true;
+  if (c.age < 21) { customerSay(c, '…it\'s a real ID, I swear.', 3); floater(S, s.x + 50, s.y - 10, `ID: AGE ${c.age} — UNDER 21!`, '#ffb09a'); }
+  else { customerSay(c, 'Here you go.', 1.5); floater(S, s.x + 50, s.y - 10, `ID OK — age ${c.age}`, '#c9efb0'); }
+  Sfx.blip();
 }
 
 function cutOff(S, c, s) {
@@ -853,7 +891,8 @@ function updatePanel(S, p, inp, dt) {
   if (inp.upPressed) { pn.sel = (pn.sel - 1 + pn.items.length) % pn.items.length; Sfx.blip(); }
   if (inp.downPressed) { pn.sel = (pn.sel + 1) % pn.items.length; Sfx.blip(); }
   p.lastSel = p.lastSel || {}; p.lastSel[s.type] = pn.sel;
-  if (inp.leftPressed || inp.rightPressed || inp.altPressed) { p.panel = null; return; }
+  if (inp.altPressed) return guestAction(S, p);      // the guest button puts the list away and sees to the guest
+  if (inp.leftPressed || inp.rightPressed) { p.panel = null; return; }
   if (!inp.act) { pn.armed = true; return; }
   if (!pn.armed) return;
   const id = pn.items[pn.sel];
@@ -890,6 +929,7 @@ function updatePanel(S, p, inp, dt) {
       if (tray[id] <= 0) return say(p, `Out of ${GARNISHES[id].name}! BARBACK!`);
       tray[id]--; glass.garnish.push(id); Sfx.place();
       railNote(S, p, s.well, glass, GARNISHES[id].name, GARNISHES[id].color);
+      p.panel = null;      // serving comes next, and on a phone the list would be over the guests
       return;
     }
     default: { // ingredient stations: one press adds a standard pour
@@ -1076,19 +1116,28 @@ function updateShift(S, inputs, dt) {
     if (p.ring > 0) p.ring -= dt;
     if (p.pour && (p.pour.t -= dt) <= 0) p.pour = null;
     if (p.expr && p.expr.t > 0) p.expr.t -= dt;
+    if (p.arrest || p.stun > 0) p.goal = null;
     if (p.arrest) { p.vx = p.vy = 0; continue; }
     if (p.stun > 0) { p.stun -= dt; p.sprinting = false; continue; }
     if (p.ai) { updateAI(S, p, dt); continue; }
     const inp = inputs[p.idx] || {};
     // Clicked or tapped something within reach: that is what they use, until they take a step.
     const at = inp.at && S.stations.find(s => s.id === inp.at);
-    if (at && at.type === 'mat') { if (canReach(S, p, at)) p.panel = null; }      // the guest button does the rest
+    if (at && at.type === 'mat') guestAction(S, p, at);
     else if (at && canReach(S, p, at)) {
+      p.goal = null;
       const again = p.panel && p.panel.station === at;
       p.panel = null; p.focus = p.target = at; face(p, at);
       if (again) { move(S, p, 0, 0, false, dt); continue; }    // its list was open: put it away
     }
     if (p.focus && (Math.hypot(inp.mx || 0, inp.my || 0) > 0.1 || !canReach(S, p, p.focus))) p.focus = null;
+    if (p.goal && (Math.hypot(inp.mx || 0, inp.my || 0) > 0.1 || inp.actPressed)) p.goal = null;      // changed their mind
+    if (p.goal) {
+      p.mixing = false;
+      tendGuest(S, p, dt);
+      p.target = findTarget(S, p); p.guest = guestMat(S, p);
+      continue;
+    }
     if (p.panel) {
       updatePanel(S, p, inp, dt);
       if (p.panel && !canReach(S, p, p.panel.station)) p.panel = null;

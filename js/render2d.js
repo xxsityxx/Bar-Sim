@@ -628,17 +628,30 @@ const View = (() => {
       }
     }
     for (const c of S.customers) if (c && c.bubble) { const m = seatOf(S, c.seat); bubble(ctx, c.bubble.text, X(m.x + m.w / 2), G.cut - 8 * G.a, CARD, COCOA, 11); }
-    // What the guest button would do for the guest in front of each player.
+    // What a click, or the guest button, would do: over the guest in front of each player, and the one under the mouse. Once
+    // player 1 has a drink in a glass, everyone waiting shows it: click whoever it is for.
     const KEYS = ['Q', '/'], PROMPT = { serve: 'Serve', clear: 'Clear glass', id: 'Check ID', cutoff: 'Cut off' };
+    const hover = MouseUI.over(S), taken = new Set(S.players.filter(p => !p.ai && p.idx && p.guest && guestAct(S, p, p.guest)).map(p => p.guest));
+    const pill = (p, mat, act) => {
+      const x = X(mat.x + mat.w / 2), y = (G.b[0] + G.b[1]) / 2, w = 130 * k, going = p.goal && p.goal.mat === mat;
+      const label = TouchUI.on || mat !== p.guest || p.goal ? PROMPT[act] : `${KEYS[p.idx] || 'X'}  ${PROMPT[act]}`, lit = going || (p.idx === 0 && mat === hover);
+      layer(ctx, 'pill' + p.idx + mat.seat, [label, lit].join(), -w / 2, -13 * k, w, 26 * k, g => {
+        g.font = `800 ${12 * k}px ${FONT}`;
+        const pw = g.measureText(label).width + 16 * k;
+        rr(g, -pw / 2, -10 * k, pw, 20 * k, 10 * k); ink(g, lit ? MUSTARD : p.color, 2);
+        text(g, label, 0, 0.6 * k, lit ? { size: 12, color: COCOA, outline: null } : { size: 12, outline: 'rgba(66,32,15,0.6)' });
+      }, x, y);
+    };
     for (const p of S.players) {
-      if (p.ai || !p.guest || p.arrest || p.stun > 0) continue;
-      const act = guestAct(S, p, p.guest);
-      if (!act) continue;
-      const x = X(p.guest.x + p.guest.w / 2), y = (G.b[0] + G.b[1]) / 2, label = TouchUI.on ? PROMPT[act] : `${KEYS[p.idx] || 'X'}  ${PROMPT[act]}`;
-      ctx.font = `800 ${12 * k}px ${FONT}`;
-      const pw = ctx.measureText(label).width + 16 * k;
-      rr(ctx, x - pw / 2, y - 10 * k, pw, 20 * k, 10 * k); ink(ctx, p.color, 2);
-      text(ctx, label, x, y + 0.6 * k, { size: 12, outline: 'rgba(66,32,15,0.6)' });
+      if (p.ai || p.arrest || p.stun > 0) continue;
+      const made = p.idx === 0 && !p.panel && (p.held ? p.held.kind === 'glass' && total(p.held) > 0 : S.wells.some((w, n) => { const v = railGlass(S, p, n), tool = railTool(S, p, n); return v && total(v) > 0 && !(tool && total(tool) > 0); }));
+      for (const mat of S.stations) {
+        if (mat.type !== 'mat') continue;
+        const mine = mat === p.guest || (p.goal && p.goal.mat === mat) || (p.idx === 0 && mat === hover), c = S.customers[mat.seat];
+        if (!mine && !(made && c && c.state === 'waiting' && !taken.has(mat))) continue;
+        const act = guestAct(S, p, mat);
+        if (act) pill(p, mat, act);
+      }
     }
   }
   function drawPanels(ctx, S) {
@@ -646,7 +659,7 @@ const View = (() => {
     for (const p of S.players) {
       if (!p.panel) { layers.delete('panel' + p.idx); continue; }
       const sp = isWell(p.panel.station) ? S.wellSpans[p.panel.station.well] : null;
-      const at = Object.assign(Object.create(p), { x: X(p.x), y: footY(p.y), span: sp ? { x0: X(sp.x0) - 4 * G.a, x1: X(sp.x1) + 4 * G.a } : null });
+      const at = Object.assign(Object.create(p), { x: X(p.x), y: footY(p.y), top: G.b[1] + 6, span: sp ? { x0: X(sp.x0) - 4 * G.a, x1: X(sp.x1) + 4 * G.a } : null });
       const key = [p.panel.station.id, p.panel.sel, p.pour ? p.pour.id : '', Math.round(at.x), Math.round(at.y), itemKey(panelVessel(S, p, p.panel.station)), p.panel.items.map(id => panelItem(S, p, p.panel.station, id).note).join()].join('|');
       const id = 'panel' + p.idx;
       layer(ctx, id, key, 0, 0, W, H, g => { drawPanel(g, S, at); layers.get(id).hits = UIHits.panel; });
@@ -699,7 +712,7 @@ const View = (() => {
   function pick(cx, cy, S) {
     if (!G) return null;
     const LO = LANE_Y0 + PLAYER_R, HI = LANE_Y1 - PLAYER_R, inX = x => clamp(x, FLOOR.x0 + PLAYER_R, FLOOR.x1 - PLAYER_R), s = stationAt(cx, cy, S);
-    if (s) { const z = s.zone || s, my = z.y + z.h / 2; return { x: inX(z.x + z.w / 2), y: my < LANE_Y0 ? LO : my > LANE_Y1 ? HI : clamp(my, LO, HI), use: s.type === 'mat' ? 'alt' : 'act', station: s }; }
+    if (s) { const z = s.zone || s, my = z.y + z.h / 2; return { x: inX(z.x + z.w / 2), y: my < LANE_Y0 ? LO : my > LANE_Y1 ? HI : clamp(my, LO, HI), use: s.type === 'mat' ? null : 'act', station: s }; }
     return { x: inX(640 + (cx - G.cx) / G.z), y: clamp(laneY(cy), LO, HI), use: null, station: null };
   }
 
