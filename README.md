@@ -78,7 +78,9 @@ Held upright, the game asks to be turned and pauses the shift. It also pauses wh
 | `js/render2d.js` | The game view (`View`): the room, bar, stations, people and effects, all drawn on 2D canvases, and what a tap lands on. |
 | `js/draw.js` | Drawing helpers, glassware and garnishes, the HUD, tickets, panels and pop-ups. |
 | `js/characters.js` | The wardrobe (`LOOK_OPTIONS`), the eight ready-made bartenders (`PRESETS`), saved looks, and the people themselves, drawn from three sides in every pose. To add an item: add it to `LOOK_OPTIONS` and draw it in that slot's function; the wardrobe screen and the guests pick it up. |
-| `js/ui.js` | Menus, career save, crew setup, shift reports. |
+| `js/title.js` | The title screen: the "Bar-Sim" lettering (each letter is a glass with a drink in it; `LETTERS`), the menu and its little pictures (`PICTURES`), and what the crew does for each line (`ACTS`). Three layouts: computer, phone held sideways, and upright. Someone who asks their device for less motion gets it standing still. |
+| `js/menus.js` | The look every other menu shares with the title (`page()`): a heading in the same lettering, someone from the crew looking over the page with something to say (`say()`), and the little pictures that come alive when you point at them (`PICS`). |
+| `js/ui.js` | What is on each menu: crew setup, the career and its save, wardrobe, recipe book, shift reports, pause. |
 | `js/input.js` | Keyboard + gamepad mapping for 4 players. Touch is merged into player 1 here. |
 | `js/mouse.js` | The mouse for player 1: click a part of the well, a list line or a guest; hold to shake. Steps aside once touch is in use. |
 | `js/touch.js` | Touch controls: floating joystick, USE / GUEST / RUN, tap-to-walk, tap-to-use, hold-to-shake, tap a drink-list item, rotate prompt, full screen. Only active on touch screens (or `?touch=1`). |

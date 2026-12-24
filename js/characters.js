@@ -452,7 +452,7 @@ function facialHair(ctx, id, c, fx) {
 }
 function drawFace(ctx, L, fx, expr, o, time) {
   const c = optColor('hairColor', L.hairColor), line = lineOf(L.skinColor), hairyLip = ['fullbeard', 'mustache', 'walrus', 'goatee'].includes(L.facialHair);
-  const blink = expr === 'neutral' && Math.sin(time * 1.3 + (o.seed || 0)) > 0.975, wink = expr === 'wink' || expr === 'goofy';
+  const blink = o.blink || expr === 'neutral' && Math.sin(time * 1.3 + (o.seed || 0)) > 0.975, wink = expr === 'wink' || expr === 'goofy';
   const ex = [fx - 7.6, fx + 7.6], red = o.drunk || L.face === 'blush';
   for (const s of [-1, 1]) { ctx.fillStyle = o.drunk ? 'rgba(214,62,42,0.5)' : `rgba(228,96,66,${red ? 0.42 : 0.2})`; ctx.fill(disc(fx + s * 12, 6.4, 3.5, 2.5)); }
   if (L.face === 'freckles') for (const s of [-1, 1]) for (const [x, y] of [[-1.6, 5], [1, 4.6], [-0.2, 7], [2.4, 6.8]]) dot(ctx, fx + s * 12 + x, y, 0.75, hexA('#9a4a22', 0.75));
@@ -570,7 +570,7 @@ function drawHead(ctx, o, view, time, behind = true) {
 
 // ——— The whole person —————————————————————————————————————————————————
 const BODY_SCALE = 0.9, HEAD_Y = -73;
-// o: { x, y, s, view: front|side|back, flip, walk, moving, look, pose, held, outfit: bartender|barback|guest|cop, cap, expr, drunk, seed }
+// o: { x, y, s, view: front|side|back, flip, walk, moving, look, pose, held, outfit: bartender|barback|guest|cop, cap, expr, blink, drunk, seed, floating: no shadow }
 function drawPerson(ctx, o, time) {
   const view = o.view, side = view === 'side', back = view === 'back', cop = o.outfit === 'cop', barback = o.outfit === 'barback';
   const L = Object.assign({}, NO_EXTRAS, o.look); L.skinColor = optColor('skin', L.skin);
@@ -580,7 +580,7 @@ function drawPerson(ctx, o, time) {
   ctx.translate(o.x, o.y);
   if (o.s) ctx.scale(o.s, o.s);
   ctx.scale(BODY_SCALE, BODY_SCALE);
-  ctx.fillStyle = 'rgba(96,52,20,0.22)'; ctx.fill(disc(0, 0.4, 24, 5.6));
+  if (!o.floating) { ctx.fillStyle = 'rgba(96,52,20,0.22)'; ctx.fill(disc(0, 0.4, 24, 5.6)); }
   if (side) ctx.scale(o.flip || 1, 1);
   const ph = o.walk || 0, mv = o.moving ? 1 : 0, bob = mv ? -Math.abs(Math.sin(ph)) * 2.2 : 0;
 
@@ -598,6 +598,9 @@ function drawPerson(ctx, o, time) {
     else if (back) { hands = [[-20, -36], [21, -38]]; item = { x: 23, y: -28, rot: 0, s: 1 }; }
     else { hands = [[-8, -29], [9, -29]]; item = { x: 0.6, y: -18, rot: 0, s: 1 }; }
   } else if (pose === 'lean' || pose === 'hold' || pose === 'sip' || pose === 'setdown') hands = [[-7, -31], pose === 'lean' ? [8, -31] : pose === 'hold' ? [19, -31] : pose === 'sip' ? [13, -48] : [16, -31]];
+  else if (pose === 'shakelow') { const k = Math.sin(time * 30), ty = -16 + k * 4.5; hands = [[-7, ty - 8], [9, ty - 22]]; item = { x: 1 + k, y: ty, rot: 0.2 + k * 0.07, s: 0.66 }; }      // in front of the chest: the face stays clear
+  else if (pose === 'cheer') hands = [[-34, -69], [35, -69]];
+  else if (pose === 'toast') { hands = [[-28, -69], [17, -31]]; item = { x: -29, y: -66, rot: -0.08, s: 0.92 }; }
   else if (pose === 'hip') hands = [[-22, -28], [17, -31]];
   else hands = side ? [[-swing * 1.3, -29], [swing * 1.3 + 2, -29]] : [[-22, -28 + swing * 0.3], [22.4, -28 - swing * 0.3]];
   const shoulders = side ? [[1, -51], [0, -51]] : [[-14.4, -51], [14.6, -51]];

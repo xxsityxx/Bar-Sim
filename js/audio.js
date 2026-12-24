@@ -110,6 +110,7 @@ const Sfx = (() => {
     toggleMute: () => { muted = !muted; Store.set('barsim_muted', muted ? '1' : '0'); return muted; },
     isMuted: () => muted,
     blip: () => tone(660, 0.06, 'square', 0.05),
+    tick: () => tone(740, 0.04, 'triangle', 0.05),
     pick: () => tone(520, 0.07, 'triangle', 0.12),
     place: () => tone(380, 0.08, 'triangle', 0.12),
     pour: () => noise(0.12, 0.05, 900),

@@ -212,8 +212,19 @@ function drawGarnish(ctx, g, top, i, key) {
   ctx.restore();
 }
 
+// A closed cocktail shaker, standing on (0, 0).
+function drawShaker(ctx) {
+  const line = '#54291a';
+  ctx.save(); ctx.translate(0, -26);
+  paint(ctx, 'M -14,-6 L 14,-6 L 11,24 Q 0,28 -11,24 Z', '#cdc7be', 2.4, line);
+  ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.fill(P('M -9.6,-3 L -5.4,-3 L -4.6,22 L -7.4,21 Z')); ctx.fillStyle = 'rgba(92,38,14,0.15)'; ctx.fill(P('M 5,-5 L 13,-5 L 10,23 L 4,25 Z'));
+  paint(ctx, 'M -14,-6 C -13,-18 -8,-21 -7,-23 L 7,-23 C 8,-21 13,-18 14,-6 Q 0,-3 -14,-6 Z', '#e2ddd4', 2.4, line); paint(ctx, 'M -6.5,-23 L -6.5,-29 Q -6.5,-32 -3.500,-32 L 3.500,-32 Q 6.500,-32 6.500,-29 L 6.500,-23 Z', '#cdc7be', 2.2, line);
+  ctx.restore();
+}
+
 function drawItem(ctx, it, x, y, s = 1, t = 0, rot = 0) {
   if (!it) return;
+  if (it.kind === 'shaker') { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s); drawShaker(ctx); ctx.restore(); return; }
   if (it.kind === 'glass' || it.kind === 'tin' || it.kind === 'mixglass') return drawVessel(ctx, it, x, y, s, t, rot);
   if (it.kind === 'dirty') {
     it.list.slice(0, 5).forEach((g, i) => {

@@ -32,6 +32,7 @@ function fit() {
   const pw = Math.round(W * PX), ph = Math.round(H * PX);
   if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
   for (const c of [canvas, document.getElementById('bg')]) { c.style.width = W * s + 'px'; c.style.height = H * s + 'px'; }
+  document.documentElement.style.setProperty('--u', s + 'px');      // one canvas unit, for the title screen's layout
   TouchUI.measure(s);
 }
 window.addEventListener('resize', fit);
@@ -42,6 +43,7 @@ function startShift(cfg) {
   fit();            // measure the screen now: whether this is a phone decides which bar to build
   TouchUI.reset();
   hide();
+  document.getElementById('room').hidden = true;
   closeShiftBook();
   Game.lastCfg = cfg;
   Game.S = createShift(Object.assign({}, cfg, { compact: TouchUI.phone }));   // a phone gets the shorter bar
@@ -114,35 +116,14 @@ function frame(now) {
     }
     if (Game.S) { if (!Game.paused) watchSpeed(gap); View.frame(ctx, Game.S, Game.time); }
   } else {
-    drawAttract(ctx, Game.time);
+    Title.draw(ctx, Game.time);      // the room behind the menus, and the title screen
   }
+  Menus.frame(Game.time, dt);
   requestAnimationFrame(frame);
 }
 
-// The room behind the menus, with the crew from the character sheet lined up at the bar. Each picture is drawn once and kept.
-const Backdrop = { key: '', room: null, crew: [] };
-function drawAttract(ctx, t) {
-  const B = Backdrop, home = document.getElementById('ui').classList.contains('home'), key = `${W}|${PX}|${home}`;
-  if (B.key !== key) {
-    B.key = key;
-    const sheet = (w, h, fn) => { const c = document.createElement('canvas'); c.width = Math.ceil(w * PX); c.height = Math.ceil(h * PX); const g = c.getContext('2d'); g.scale(PX, PX); fn(g); return c; };
-    B.room = sheet(W, H, g => View.room(g, VENUES[3], W, H));
-    // On the title screen the menu stands on the left, so the crew stands on the right.
-    const small = TouchUI.phone, order = [0, 4, 1, 6, 3, 2, 7, 5], x0 = W * (small ? 0.6 : 0.47), n = small ? 4 : 5, step = (W - x0 - 40) / n;
-    B.crew = !home ? [] : order.slice(0, small ? 7 : 8).map((k, i) => {
-      const back = i >= n, s = small ? (back ? 3.1 : 3.6) : (back ? 2.7 : 3.05), x = back ? x0 + step * (i - n + 1) : x0 + step * (i + 0.5), y = back ? (small ? 540 : 524) : 700;
-      return { x, y, s, i, back, img: sheet(130 * s, 125 * s, g => drawPerson(g, { x: 65 * s, y: 118 * s, s, view: 'front', look: PRESETS[k].look, pose: i % 3 === 1 ? 'hip' : 'idle', expr: i % 2 ? 'neutral' : 'happy', outfit: 'bartender' }, 0)) };
-    }).sort((a, b) => b.back - a.back);
-  }
-  ctx.drawImage(B.room, 0, 0, W, H);
-  for (const c of B.crew) {      // breathing: a slow, very small stretch from the feet up
-    const k = 1 + Math.sin(t * 1.7 + c.i * 1.3) * 0.008, w = 130 * c.s, h = 125 * c.s;
-    ctx.drawImage(c.img, c.x - w / 2, c.y - 118 * c.s * k, w, h * k);
-  }
-}
-
 // The lettering comes from Google Fonts. Pictures drawn before it arrived used the fallback, so draw them again.
-if (document.fonts && document.fonts.load) Promise.all([600, 800, 900].map(w => document.fonts.load(`${w} 16px Grandstander`))).then(() => { View.refresh(); Backdrop.key = ''; }).catch(() => {});
+if (document.fonts && document.fonts.load) Promise.all([600, 800, 900].map(w => document.fonts.load(`${w} 16px Grandstander`))).then(() => { View.refresh(); Title.refresh(); Menus.refresh(); }).catch(() => {});
 
 // Everything the game draws is in its scripts, so it is ready as soon as they are.
 const bootEl = document.getElementById('boot');

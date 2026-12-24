@@ -772,15 +772,16 @@ const View = (() => {
   // A bar's wall as a small picture for the menus.
   function wallThumb(cv, venue) { const g = cv.getContext('2d'), k = cv.width / 300; wallArt(g, venue.pal, 0, 0, cv.width, cv.height, k); }
 
-  // An empty bar to stand behind the menus.
-  function room(g, venue, w, h) {
+  // An empty bar to stand behind the menus. `above` and `below` are extra wall and floor, for a window taller than the picture.
+  function room(g, venue, w, h, glasses, above = 0, below = 0) {
     const P = venue.pal;
-    wallArt(g, P, 0, 0, w, h * 0.68, 1.5);
-    g.fillStyle = P.floor; g.fillRect(0, h * 0.62, w, h);
-    for (let i = 0; i < 7; i++) { g.fillStyle = i % 2 ? P.floor : P.floor2; g.fillRect(0, h * (0.62 + i * 0.058), w, h * 0.058); g.fillStyle = 'rgba(92,46,18,0.16)'; g.fillRect(0, h * (0.62 + i * 0.058), w, 1.5); }
+    wallArt(g, P, 0, 0, w, h * 0.68 + above, 1.5);
+    g.translate(0, above);
+    g.fillStyle = P.floor; g.fillRect(0, h * 0.62, w, h + below);
+    for (let i = 0; h * (0.62 + i * 0.058) < h + below; i++) { g.fillStyle = i % 2 ? P.floor : P.floor2; g.fillRect(0, h * (0.62 + i * 0.058), w, h * 0.058); g.fillStyle = 'rgba(92,46,18,0.16)'; g.fillRect(0, h * (0.62 + i * 0.058), w, 1.5); }
     paint(g, box(-20, h * 0.44, w + 40, h * 0.25, 4), P.counter, 3); for (let x = 30; x < w; x += 150) paint(g, box(x, h * 0.49, 120, h * 0.15, 10), shade(P.counter, 0.05), 2);
     paint(g, box(-20, h * 0.405, w + 40, h * 0.045, 8), P.top, 3);
-    [['coupe', { campari: 1.4, gin: 1.6 }, 'cherry'], ['highball', { lime: 1, soda: 6 }, 'lime_wheel'], ['martini', { gin: 3 }, 'lemon_twist'], ['rocks', { bourbon: 3 }, 'orange_twist'], ['wine', { aperol: 3, prosecco: 4 }, 'orange_slice'], ['flute', { prosecco: 5 }, 'lemon_twist']]
+    (glasses || [['coupe', { campari: 1.4, gin: 1.6 }, 'cherry'], ['highball', { lime: 1, soda: 6 }, 'lime_wheel'], ['martini', { gin: 3 }, 'lemon_twist'], ['rocks', { bourbon: 3 }, 'orange_twist'], ['wine', { aperol: 3, prosecco: 4 }, 'orange_slice'], ['flute', { prosecco: 5 }, 'lemon_twist']])
       .forEach(([type, contents, gar], i) => drawVessel(g, { kind: 'glass', type, contents, ice: type === 'rocks' || type === 'highball', garnish: GARNISHES[gar] ? [gar] : [], method: 'built' }, w * (0.05 + i * 0.18), h * 0.41, 1.7));
   }
 
