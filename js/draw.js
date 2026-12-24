@@ -7,7 +7,7 @@ const FONT = 'Grandstander, "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
 const INK = '#4a2816', COCOA = '#4a2b1a', PAPER = '#fdf1dc', CARD = '#fff8ea', TAN = '#8a6348', MINT = '#b5dcc0', MUSTARD = '#f9c45c', BRICK = '#c4452f', LEAF = '#3f7d4a';
 
 function rr(ctx, x, y, w, h, r) {
-  r = Math.min(r, w / 2, h / 2);
+  w = Math.max(0, w); h = Math.max(0, h); r = Math.min(r, w / 2, h / 2);      // nothing to draw is not an error
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -371,15 +371,18 @@ function specGuest(S) {
 }
 
 // ——— Panels ———————————————————————————————————————————————————————
+// What a list adds to: garnish goes on the glass, everything else in whatever is being built on that well's rail.
+const panelVessel = (S, p, s) => (s.well == null || s.type === 'glassrack' ? null : s.type === 'garnish' ? railGlass(S, p, s.well) : building(S, p, s.well));
+const willStrain = (S, p, s) => s.type === 'glassrack' && S.wells.some((w, n) => { const v = railTool(S, p, n); return v && v.method; });
 // What one item of the list says: its name, its colour, and a note (how much is left, or that it is already in the drink).
 function panelItem(S, p, s, id) {
   if (s.type === 'glassrack') return { name: GLASSES[id].name, color: '#dfe9dd', note: `${S.glasses[id]} clean`, noteCol: S.glasses[id] ? TAN : BRICK };
   if (s.type === 'mix') return { name: id === 'tin' ? 'Shaker Tin' : 'Mixing Glass', color: '#c9c2b9', note: id === 'tin' ? 'to shake' : 'to stir', noteCol: TAN };
-  if (s.type === 'garnish') return { name: GARNISHES[id].name, color: GARNISHES[id].color, note: `×${S.garnish[id]}`, noteCol: S.garnish[id] ? TAN : BRICK };
+  if (s.type === 'garnish') return { name: GARNISHES[id].name, color: GARNISHES[id].color, note: `×${S.wells[s.well].garnish[id]}`, noteCol: S.wells[s.well].garnish[id] ? TAN : BRICK };
   if (s.type === 'stock') return { name: SUPPLIES[id].name, color: SUPPLIES[id].color, note: 'for ' + SUPPLIES[id].target, noteCol: TAN };
   const ing = INGREDIENTS[id], out = { name: ing.name, color: ing.color, note: '', noteCol: TAN };
   if (ing.bottle) { const lv = S.wells[s.well].ings[id]; out.note = ing.unit === 'oz' ? `${lv.toFixed(1)} oz left` : `${Math.floor(lv)} left`; if (lv <= ing.bottle * 0.15) out.noteCol = BRICK; }
-  if (p.held && p.held.contents && p.held.contents[id]) { out.note = 'added'; out.noteCol = LEAF; }
+  const v = panelVessel(S, p, s); if (v && v.contents[id]) { out.note = 'added'; out.noteCol = LEAF; }
   return out;
 }
 
@@ -387,7 +390,7 @@ function panelItem(S, p, s, id) {
 function drawTiles(ctx, S, p) {
   const pn = p.panel, s = pn.station, n = pn.items.length, px = TouchUI.unit;
   const cols = n > 10 ? 3 : n > 3 ? 2 : 1, rows = Math.ceil(n / cols), gap = 6 * px, pad = 8 * px, head = 30 * px;
-  const contents = isVessel(p.held) ? Object.entries(p.held.contents).filter(([, a]) => a > 0.01) : [], foot = contents.length ? 18 * px : 0;
+  const vessel = panelVessel(S, p, s), contents = vessel ? Object.entries(vessel.contents).filter(([, a]) => a > 0.01) : [], foot = contents.length ? 18 * px : 0;
   const top = hudHeight() + 4, roomW = W - TouchUI.gutter - 12;
   const ch = Math.min(46 * px, (H - top - 6 - head - foot - pad - gap * (rows - 1)) / rows);
   // Beside the player, on the side with more room. A well's list goes beside the whole well, so the next stop (ice, soda) is one tap.
@@ -400,7 +403,7 @@ function drawTiles(ctx, S, p) {
   const y = clamp(p.span ? top + 46 * px : p.y - h * 0.6, top, Math.max(top, H - h - 6));
   const label = (str, tx, ty, size, o = {}) => { _noK++; text(ctx, str, tx, ty, Object.assign({ size: size * px, outline: null, align: 'left' }, o)); _noK--; };
   rr(ctx, x, y, w, h, 12 * px); ink(ctx, PAPER, 4, p.color);
-  const straining = s.type === 'glassrack' && p.held && p.held.kind !== 'glass';
+  const straining = willStrain(S, p, s);
   const title = straining ? 'Strain into…' : s.type === 'stock' ? 'Grab supplies' : s.label;
   ctx.font = `800 ${14 * px}px ${FONT}`; const tw = ctx.measureText(title).width + 20 * px;
   rr(ctx, x + pad, y + 5 * px, tw, 20 * px, 10 * px); ctx.fillStyle = MINT; ctx.fill();
@@ -429,12 +432,13 @@ function drawPanel(ctx, S, p) {
   const rowH = 19 * k, w = 240 * k;
   const header = s.type === 'stock' ? 'Grab supplies' : s.label;
   const well = S.wells[s.well];
-  const straining = s.type === 'glassrack' && p.held && p.held.kind !== 'glass';
-  const hint = straining ? 'Press to strain into this glass' : s.type === 'glassrack' || s.type === 'mix' || s.type === 'stock' ? 'Press to take' : s.type === 'garnish' ? 'Press to garnish' : 'Press to add';
-  const contents = isVessel(p.held) ? Object.entries(p.held.contents).filter(([, a]) => a > 0.01) : [];
+  const straining = willStrain(S, p, s);
+  const hint = straining ? 'Press to strain into this glass' : s.type === 'glassrack' || s.type === 'mix' || s.type === 'stock' ? 'Press to put it on the rail' : s.type === 'garnish' ? 'Press to garnish' : 'Press to add';
+  const vessel = panelVessel(S, p, s), contents = vessel ? Object.entries(vessel.contents).filter(([, a]) => a > 0.01) : [];
   const h = (30 + 22) * k + pn.items.length * rowH + (contents.length ? 16 * k : 0);
   // Sit beside the player so the bar stays visible.
-  const x = p.x + 40 * k + w < W - 6 ? p.x + 40 * k : p.x - 40 * k - w;
+  const x0 = p.span ? p.span.x0 - 6 : p.x - 40 * k, x1 = p.span ? p.span.x1 + 6 : p.x + 40 * k;   // a well's list goes beside the whole well
+  const x = x1 + w < W - 6 ? x1 : x0 - w, cells = [];
   const top = 46 * k + 6;
   const y = clamp(p.y - 60 * k - h / 2, top, Math.max(top, H - h - 6));
   rr(ctx, x, y, w, h, 12 * k); ink(ctx, PAPER, 3.5, p.color);
@@ -442,16 +446,17 @@ function drawPanel(ctx, S, p) {
   rr(ctx, x + 8 * k, y + 5 * k, tw, 18 * k, 9 * k); ctx.fillStyle = MINT; ctx.fill(); text(ctx, header, x + 17 * k, y + 15 * k, { size: 12, align: 'left', color: COCOA, outline: null });
   pn.items.forEach((id, i) => {
     const ry = y + 26 * k + i * rowH;
+    cells.push({ x: x + 4 * k, y: ry, w: w - 8 * k, h: rowH });
     if (i === pn.sel) { rr(ctx, x + 4 * k, ry, w - 8 * k, rowH, 5 * k); ctx.fillStyle = '#fbd98f'; ctx.fill(); }
     let name, color, right = '', rightCol = TAN;
     if (s.type === 'glassrack') { name = GLASSES[id].name; color = '#dfe9dd'; right = `${S.glasses[id]} clean`; if (!S.glasses[id]) rightCol = BRICK; }
     else if (s.type === 'mix') { name = id === 'tin' ? 'Shaker Tin (shake)' : 'Mixing Glass (stir)'; color = '#c9c2b9'; }
-    else if (s.type === 'garnish') { name = GARNISHES[id].name; color = GARNISHES[id].color; right = `×${S.garnish[id]}`; if (!S.garnish[id]) rightCol = BRICK; }
+    else if (s.type === 'garnish') { name = GARNISHES[id].name; color = GARNISHES[id].color; right = `×${well.garnish[id]}`; if (!well.garnish[id]) rightCol = BRICK; }
     else if (s.type === 'stock') { name = SUPPLIES[id].name; color = SUPPLIES[id].color; right = 'for ' + SUPPLIES[id].target; }
     else {
       const ing = INGREDIENTS[id]; name = ing.name; color = ing.color;
       if (ing.bottle) { const lv = well.ings[id]; right = ing.unit === 'oz' ? `${lv.toFixed(1)} oz left` : `${Math.floor(lv)} left`; if (lv <= ing.bottle * 0.15) rightCol = BRICK; }
-      if (p.held && p.held.contents && p.held.contents[id]) { right = 'added'; rightCol = LEAF; }
+      if (vessel && vessel.contents[id]) { right = 'added'; rightCol = LEAF; }
     }
     rr(ctx, x + 10 * k, ry + 4 * k, 12 * k, 12 * k, 3 * k); ink(ctx, color, 1.5);
     text(ctx, name, x + 28 * k, ry + rowH / 2, { size: 12, align: 'left', outline: null, color: COCOA, weight: i === pn.sel ? 'bold' : 'normal' });
@@ -463,7 +468,8 @@ function drawPanel(ctx, S, p) {
     text(ctx, str, x + 10 * k, fy + 6 * k, { size: 10, align: 'left', outline: null, color: '#6b4a34', weight: 'normal', max: w - 20 * k });
     fy += 16 * k;
   }
-  text(ctx, `${hint} · ←/→ close`, x + w / 2, fy + 8 * k, { size: 10, outline: null, color: TAN, weight: 'normal', max: w - 12 * k });
+  text(ctx, `${hint} · ←/→ or click away to close`, x + w / 2, fy + 8 * k, { size: 10, outline: null, color: TAN, weight: 'normal', max: w - 12 * k });
+  window.UIHits.panel = { x, y, w, h, cells };
   if (p.pour) {
     bubble(ctx, `+ ${INGREDIENTS[p.pour.id].name}`, p.x, p.y - 136 * k, '#6cb084', '#fff', 14);
   }

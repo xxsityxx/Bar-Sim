@@ -44,7 +44,7 @@ function startShift(cfg) {
   hide();
   closeShiftBook();
   Game.lastCfg = cfg;
-  Game.S = createShift(Object.assign({}, cfg, { compact: TouchUI.phone }));   // a phone gets the 2-well bar
+  Game.S = createShift(Object.assign({}, cfg, { compact: TouchUI.phone }));   // a phone gets the shorter bar
   Game.state = 'shift';
   Game.paused = false;
   Input.setSolo(cfg.roles.length === 1);

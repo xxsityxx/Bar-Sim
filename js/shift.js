@@ -8,10 +8,21 @@ const H = 720;
 // back bar 352–446. Positions of people are their feet.
 const BAR_Y0 = 60, WELL_Y0 = 130, LANE_Y0 = 212, LANE_Y1 = 352, BACK_Y1 = 446, GUEST_Y = BAR_Y0 - 27;
 const FLOOR = { x0: 60, x1: 1220, y0: LANE_Y0, y1: LANE_Y1 };   // x0 and x1 are set by setLayout()
-// Each bartender's well, left to right, as [type, label, width], with the ice bin at its heart like a real
-// cocktail station. The POS, glassware, garnish, sink and washer live on the back bar.
-const WELL_LAYOUT = [['mixers', 'Juices', 58], ['ice', 'Ice', 56], ['gun', 'Soda', 38], ['bottles', 'Liquor', 60], ['mix', 'Tools', 38]];
-let WELLS = 4;
+// Each bartender's well is one stainless cocktail station, seen from the bartender's side. Along the top is the rail, the steel drip mat
+// where drinks are built. Under it: the garnish tray with the prep top (tools) in front of it, the ice bin, and the soda gun on the
+// right. Along the front are the bottles, mixers on the left half and liquor on the right.
+// box: where a part is within the well (left, top, right, bottom; 0 to 1). In this order, left to right, they share the floor in front
+// of the well: that is how the Use button knows which one is meant.
+const WELL_LAYOUT = [
+  { type: 'garnish', label: 'Garnish', box: [0, 0.17, 0.42, 0.4] },
+  { type: 'mix',     label: 'Tools',   box: [0, 0.4, 0.42, 0.64] },
+  { type: 'mixers',  label: 'Mixers',  box: [0, 0.64, 0.4, 1] },
+  { type: 'rail',    label: 'Rail',    box: [0, 0, 1, 0.17] },
+  { type: 'bottles', label: 'Liquor',  box: [0.4, 0.64, 0.8, 1] },
+  { type: 'ice',     label: 'Ice',     box: [0.42, 0.17, 0.8, 0.64] },
+  { type: 'gun',     label: 'Soda',    box: [0.8, 0.17, 1, 1] },
+];
+const WELLS = 2;
 const SEATS = 8;
 const ICE_MAX = 30;
 const TOOL_CAP = 16;
@@ -21,11 +32,12 @@ const MIX_OVER = 1.75;   // shaking/stirring past this progress over-dilutes the
 const BASE_SPEED = 280;
 const PLAYER_COLORS = ['#c0432d', '#3f74a0', '#34795a', '#80598f'];
 const SOLID = [];
-// Two bars: the full one with 4 wells, and a compact one for phones with 2 wells and one of each shared station, about half as
-// long, so the camera can come much closer. Both seat the same number of guests. Always centred on x = 640.
+// One bar, two wells, with the sink and the glass washer between them. A phone's is a little shorter, so the camera can come closer.
+// wellW: a well's width; midW: the sink's and the washer's. Both seat the same number of guests. Always centred on x = 640.
+let wellW = 0, midW = 0;
 function setLayout(compact) {
-  const half = compact ? 320 : 580;
-  WELLS = compact ? 2 : 4;
+  const half = compact ? 320 : 360;
+  wellW = compact ? 204 : 156; midW = compact ? 56 : 54;      // bigger on a phone, or its parts would be too small for a finger
   FLOOR.x0 = 640 - half; FLOOR.x1 = 640 + half;
   SOLID.length = 0;
   SOLID.push(
@@ -133,7 +145,7 @@ function createShift(cfg) {
     t: 0, length: ECONOMY.shiftSeconds,
     busy: DAY_BUSY[cfg.dayIndex == null ? 4 : cfg.dayIndex % 7],
     stations: [], players: [], customers: new Array(SEATS).fill(null),
-    glasses: {}, garnish: {}, wells: [], wellSpans: [], // glassware and garnish are shared; ice, liquor and juices belong to a well
+    glasses: {}, wells: [], wellSpans: [], // glassware is shared; ice, liquor, juices and garnish belong to a well
     washer: [], spills: [], floaters: [], banners: [], log: [],
     spawnT: 2, complaints: 0, penalties: 0,
     sales: 0, tips: 0, cost: 0, served: 0, perfect: 0, scoreSum: 0, graded: 0, walkouts: 0, knockdowns: 0, broken: 0,
@@ -141,77 +153,70 @@ function createShift(cfg) {
     over: false, lastCall: false,
   };
   for (let w = 0; w < WELLS; w++) {
-    const well = { ice: 18, ings: {} };
+    const well = { ice: 18, ings: {}, garnish: {}, rail: [] };     // rail: what is being built there, [{ who, v }]
     for (const id of vs.ings) {
       const ing = INGREDIENTS[id];
       if (ing.bottle) well.ings[id] = Math.round(ing.bottle * (0.35 + Math.random() * 0.65) * 4) / 4;
     }
+    for (const g of vs.garnishes) well.garnish[g] = 5 + Math.floor(Math.random() * 8);
     S.wells.push(well);
   }
   for (const g of vs.glasses) S.glasses[g] = GLASSES[g].count;
-  for (const g of vs.garnishes) S.garnish[g] = 5 + Math.floor(Math.random() * 8);
 
-  // Front of the bar, just under the bar top: one well per bartender, facing the guests.
-  const wide = compact ? 1.15 : 1, wellW = WELL_LAYOUT.reduce((a, l) => a + l[2] * wide, 0);   // a phone's two wells are a little wider
-  const gap = (FLOOR.x1 - FLOOR.x0 - wellW * WELLS) / (WELLS + 1);
+  // Front of the bar, just under the bar top, facing the guests: a well, the sink, the washer, a well.
+  const wellH = LANE_Y0 - WELL_Y0, gap = (FLOOR.x1 - FLOOR.x0 - wellW * 2 - midW * 2) / 4;
+  const ext = Math.min(38, gap / 2), step = (wellW + ext * 2) / WELL_LAYOUT.length;      // their floor runs a little past the well
   for (let n = 0; n < WELLS; n++) {
-    let x = FLOOR.x0 + gap + n * (wellW + gap);
-    const x0 = x;
-    for (const [type, label, w0] of WELL_LAYOUT) {
-      const w = w0 * wide;
-      S.stations.push({ id: `${type}${n}`, type, label, well: n, x, y: WELL_Y0, w, h: LANE_Y0 - WELL_Y0 });
-      x += w;
-    }
-    S.wellSpans.push({ x0, x1: x });
+    const x0 = n ? FLOOR.x1 - gap - wellW : FLOOR.x0 + gap;
+    WELL_LAYOUT.forEach(({ type, label, box }, i) => {
+      S.stations.push({ id: `${type}${n}`, type, label, well: n, x: x0 + box[0] * wellW, y: WELL_Y0 + box[1] * wellH, w: (box[2] - box[0]) * wellW, h: (box[3] - box[1]) * wellH,
+        zone: { x: x0 - ext + step * i, y: WELL_Y0, w: step, h: wellH } });
+    });
+    S.wellSpans.push({ x: x0, y: WELL_Y0, w: wellW, h: wellH, x0, x1: x0 + wellW });
   }
 
-  // Back bar, behind the bartenders: each POS directly behind its well, shared stations in between.
+  [['sink', 'Sink'], ['washer', 'Washer']].forEach(([id, label], i) => {
+    const st = { id, type: id, label, x: FLOOR.x0 + gap * 2 + wellW + i * midW, y: WELL_Y0, w: midW, h: wellH };
+    st.zone = { x: st.x, y: st.y, w: st.w, h: st.h };
+    S.stations.push(st);
+  });
+
+  // On the wall behind each bartender: clean glasses and their POS.
   const back = (id, type, label, x, w, extra) => S.stations.push(Object.assign({ id, type, label, x, y: LANE_Y1, w, h: BACK_Y1 - LANE_Y1 }, extra));
-  const POS_W = 70, posX = n => (S.wellSpans[n].x0 + S.wellSpans[n].x1) / 2 - POS_W / 2;
-  S.wellSpans.forEach((sp, n) => back(`pos${n}`, 'pos', 'POS', posX(n), POS_W, { well: n, owner: null }));
-  const fill = (from, to, items) => {
-    let x = from + (to - from - items.reduce((a, i) => a + i[3], 0)) / 2;
-    for (const [id, type, label, w] of items) { back(id, type, label, x, w, type === 'counter' ? { slot: null } : {}); x += w; }
-  };
-  if (compact) {
-    fill(FLOOR.x0, posX(0), [['glass0', 'glassrack', 'Glasses', 120]]);
-    fill(posX(0) + POS_W, posX(1), [['sink', 'sink', 'Sink', 110], ['washer', 'washer', 'Washer', 110]]);
-    fill(posX(1) + POS_W, FLOOR.x1, [['garnish0', 'garnish', 'Garnish', 100]]);
-  } else {
-    fill(FLOOR.x0, posX(0), [['c_b0', 'counter', 'Counter', 90]]);
-    fill(posX(0) + POS_W, posX(1), [['glass0', 'glassrack', 'Glasses', 120], ['garnish0', 'garnish', 'Garnish', 100]]);
-    fill(posX(1) + POS_W, posX(2), [['sink', 'sink', 'Sink', 110], ['washer', 'washer', 'Washer', 110]]);
-    fill(posX(2) + POS_W, posX(3), [['garnish1', 'garnish', 'Garnish', 100], ['glass1', 'glassrack', 'Glasses', 120]]);
-    fill(posX(3) + POS_W, FLOOR.x1, [['c_b1', 'counter', 'Counter', 90]]);
-  }
+  const POS_W = 84, RACK_W = compact ? 158 : 176;
+  S.wellSpans.forEach((sp, n) => {
+    const x = (sp.x0 + sp.x1) / 2 - (POS_W + RACK_W) / 2;
+    back(`glass${n}`, 'glassrack', 'Glasses', x, RACK_W, { well: n });
+    back(`pos${n}`, 'pos', 'POS', x + RACK_W, POS_W, { well: n, owners: [] });
+  });
 
   S.stations.push({ id: 'stock', type: 'stock', label: 'Stockroom', x: FLOOR.x0 - 60, y: LANE_Y0 + 4, w: 60, h: 84 });
   S.stations.push({ id: 'c_left', type: 'counter', label: 'Counter', x: FLOOR.x0 - 60, y: LANE_Y0 + 92, w: 60, h: 46, slot: null });
   S.stations.push({ id: 'c_r0', type: 'counter', label: 'Counter', x: FLOOR.x1, y: LANE_Y0 + 4, w: 60, h: 64, slot: null });
   S.stations.push({ id: 'c_r1', type: 'counter', label: 'Counter', x: FLOOR.x1, y: LANE_Y0 + 72, w: 60, h: 64, slot: null });
-  // On the compact bar the guests also use the ends of the bar top, so eight of them still have elbow room.
-  const over = compact ? 50 : 0, seatW = (FLOOR.x1 - FLOOR.x0 + over * 2) / SEATS, matW = Math.min(100, seatW - 8);
+  // Guests also use the ends of the bar top, so eight of them still have elbow room.
+  const over = 50, seatW = (FLOOR.x1 - FLOOR.x0 + over * 2) / SEATS, matW = Math.min(100, seatW - 8);
   for (let i = 0; i < SEATS; i++) {
     const cx = FLOOR.x0 - over + seatW * (i + 0.5);
-    S.stations.push({ id: 'mat' + i, type: 'mat', label: 'Seat ' + (i + 1), seat: i, x: cx - matW / 2, y: BAR_Y0 + 6, w: matW, h: 58, slot: null });
+    S.stations.push({ id: 'mat' + i, type: 'mat', label: 'Seat ' + (i + 1), seat: i, x: cx - matW / 2, y: BAR_Y0 + 2, w: matW, h: 44, slot: null });
   }
   S.byType = t => S.stations.find(st => st.type === t);
 
-  // Bartenders take wells in order and own that well's POS. Unclaimed wells are free to use.
-  const roles = cfg.roles && cfg.roles.length ? cfg.roles : ['bartender'];
-  let nextWell = 0;
+  // Bartenders take a well each and ring in at the POS behind it. With three or four of them, they share. A free well is open to all.
+  const roles = cfg.roles && cfg.roles.length ? cfg.roles : ['bartender'], crew = roles.filter(q => q === 'bartender').length;
+  let taken = 0;
   roles.forEach((role, i) => {
     const p = makePlayer(i, role, FLOOR.x0 + 40, (LANE_Y0 + LANE_Y1) / 2);
-    if (role === 'bartender' && nextWell < WELLS) {
-      const span = S.wellSpans[nextWell];
-      p.well = nextWell; p.x = (span.x0 + span.x1) / 2;
-      S.stations.find(st => st.type === 'pos' && st.well === nextWell).owner = i;
-      nextWell++;
+    if (role === 'bartender') {
+      const n = taken % WELLS, span = S.wellSpans[n], shared = crew > n + WELLS;
+      p.well = n; p.y = LANE_Y0 + PLAYER_R + 6; p.x = (span.x0 + span.x1) / 2 + (shared ? (taken < WELLS ? -38 : 38) : 0);
+      S.stations.find(st => st.type === 'pos' && st.well === n).owners.push(i);
+      taken++;
     }
     S.players.push(p);
   });
   if (cfg.aiBarback && !roles.includes('barback')) {
-    const ai = makePlayer(roles.length, 'barback', FLOOR.x0 + 40, LANE_Y1 - 40);
+    const ai = makePlayer(roles.length, 'barback', 640, LANE_Y1 - 26);
     ai.ai = { task: null, wait: 0 }; ai.name = 'Barback'; ai.color = '#9aa0a6';
     S.players.push(ai);
   }
@@ -559,17 +564,56 @@ function distToRect(px, py, s) {
 function findTarget(S, p) {
   let best = null, bestScore = 1e9;
   for (const s of S.stations) {
-    const d = distToRect(p.x, p.y, s);
+    const z = s.zone || s, d = distToRect(p.x, p.y, z);
     if (d > PLAYER_R + REACH) continue;
-    const c = stationCenter(s);
+    const c = stationCenter(z);
     const dx = c.x - p.x, dy = c.y - p.y, len = Math.hypot(dx, dy) || 1;
-    const score = d - ((dx * p.fx + dy * p.fy) / len) * 22;
+    // The parts of a well stand close together, so among them only where the bartender stands counts, not which way they came from.
+    const facing = s.zone ? (p.fy > 0.5 ? -p.fy : 1) : (dx * p.fx + dy * p.fy) / len;
+    const score = d - facing * 22;
     if (score < bestScore) { bestScore = score; best = s; }
   }
   return best;
 }
 
-const DRINK_STATIONS = ['glassrack', 'mix', 'bottles', 'mixers', 'gun', 'garnish'];
+// Could they use this without taking a step? Standing at a well, everything in it is within reach. Mouse and touch use this.
+function canReach(S, p, s) {
+  if (s.type === 'mat') return p.guest === s;
+  return distToRect(p.x, p.y, s.zone ? S.wellSpans[s.well] || s.zone : s) <= PLAYER_R + REACH;
+}
+
+// ——— The rail ————————————————————————————————————————————————————
+// A bartender can have one tin or mixing glass and one glass on each well's rail. Everything they add goes into one of them there.
+const isTool = v => v.kind === 'tin' || v.kind === 'mixglass';
+const onRail = (S, p, n, test) => { const it = n == null ? null : S.wells[n].rail.find(q => q.who === p.idx && test(q.v)); return it ? it.v : null; };
+const railTool = (S, p, n) => onRail(S, p, n, isTool);
+const railGlass = (S, p, n) => onRail(S, p, n, v => v.kind === 'glass');
+const putOnRail = (S, p, n, v) => { S.wells[n].rail.push({ who: p.idx, v }); };
+const offRail = (S, n, v) => { S.wells[n].rail = S.wells[n].rail.filter(q => q.v !== v); };
+// What the next ingredient goes into: the tin until it has been shaken, then the glass.
+function building(S, p, n) {
+  const tool = railTool(S, p, n), glass = railGlass(S, p, n);
+  return tool && !(tool.method && glass) ? tool : glass;
+}
+// The well they are standing at, or null.
+function wellAt(S, p) {
+  const n = S.wellSpans.findIndex(sp => distToRect(p.x, p.y, sp) <= PLAYER_R + REACH);
+  return n < 0 ? null : n;
+}
+// Where something on the rail stands, in layout units: tins left of glasses, and each bartender at their own place.
+function railSpot(S, n, who, v) {
+  const sp = S.wellSpans[n], owners = S.stations.find(s => s.type === 'pos' && s.well === n).owners, list = owners.includes(who) ? owners : owners.concat(who), i = list.indexOf(who);
+  return { x: sp.x + sp.w * (i + 0.5) / list.length + (isTool(v) ? -1 : 1) * sp.w * 0.085, y: sp.y + sp.h * 0.125 };
+}
+const railNote = (S, p, n, v, str, color) => { const q = railSpot(S, n, p.idx, v); floater(S, q.x, q.y - 40, str, color); };
+
+function strainOnRail(S, p, n) {
+  const tool = railTool(S, p, n), glass = railGlass(S, p, n);
+  strain(S, p, tool, glass);
+  offRail(S, n, tool);      // the empty tin goes back to Tools
+}
+
+const DRINK_STATIONS = ['rail', 'glassrack', 'mix', 'bottles', 'mixers', 'gun', 'garnish'];
 
 function panelItems(S, s) {
   if (s.type === 'glassrack') return S.vs.glasses;
@@ -586,6 +630,24 @@ function openPanel(S, p, s) {
   Sfx.blip();
 }
 
+// A glass in the hand goes (back) on the rail, if there is room for it.
+function setDown(S, p, n) {
+  if (!p.held || p.held.kind !== 'glass' || railGlass(S, p, n)) return false;
+  putOnRail(S, p, n, p.held); p.held = null; Sfx.place();
+  return true;
+}
+
+// Turn towards a station. At a well that is always the bar in front of them.
+function face(p, s) {
+  if (s.zone) { p.fx = 0; p.fy = -1; return; }
+  const c = stationCenter(s), dx = c.x - p.x, dy = c.y - p.y, l = Math.hypot(dx, dy) || 1;
+  p.fx = dx / l; p.fy = dy / l;
+}
+
+// Everyone whose drinks are rung in at this POS.
+const posCrew = (S, s) => (s.owners.length ? s.owners.map(i => S.players[i]) : S.players);
+const toRing = (S, s) => posCrew(S, s).reduce((n, p) => n + p.unrung.length, 0);
+
 function supplyCap(S, p) { return p.role === 'barback' && S.up.cart ? 2 : 1; }
 
 function interact(S, p, s = p.target) {
@@ -597,33 +659,57 @@ function interact(S, p, s = p.target) {
   switch (s.type) {
     case 'glassrack':
       if (!h) return openPanel(S, p, s);
-      // Tin in hand: pick a glass and the drink strains straight into it.
-      if ((h.kind === 'tin' || h.kind === 'mixglass') && total(h) > 0) return openPanel(S, p, s);
       if (h.kind === 'glass' && total(h) === 0 && !h.ice) { S.glasses[h.type]++; p.held = null; Sfx.place(); return; }
       return say(p, h.kind === 'glass' ? 'Dump it in the sink first' : 'Hands are full');
     case 'ice': {
       if (h && h.kind === 'supply' && h.list.includes('ice')) return deliver(S, p, s, 'ice');
-      if (!isVessel(h)) return say(p, 'Grab a glass or tin first');
-      if (h.ice) return say(p, 'Already has ice');
+      if (h && h.kind !== 'glass') return say(p, 'Hands are full');
+      setDown(S, p, s.well);
+      const v = building(S, p, s.well);
+      if (!v) return say(p, 'Put a glass or a tin on the rail first');
+      if (v.ice) return say(p, 'Already has ice');
       const well = S.wells[s.well];
       if (well.ice <= 0) return say(p, 'Ice well is empty! BARBACK!');
-      well.ice--; h.ice = true; Sfx.ice();
+      well.ice--; v.ice = true; Sfx.ice(); railNote(S, p, s.well, v, '+ Ice', '#fff');
       return;
     }
     case 'bottles': case 'mixers': case 'gun':
       if (h && h.kind === 'supply' && h.list.includes(s.type)) return deliver(S, p, s, s.type);
-      if (!isVessel(h)) return say(p, 'Grab a glass or tin first');
+      if (h && h.kind !== 'glass') return say(p, 'Hands are full');
+      setDown(S, p, s.well);
+      if (!building(S, p, s.well)) return say(p, 'Put a glass or a tin on the rail first');
       return openPanel(S, p, s);
     case 'garnish':
       if (h && h.kind === 'supply' && h.list.includes('garnish')) return deliver(S, p, s, 'garnish');
-      if (!h || h.kind !== 'glass') return say(p, h ? 'Garnish goes on the glass' : 'Grab a glass first');
+      if (h && h.kind !== 'glass') return say(p, 'Hands are full');
+      setDown(S, p, s.well);
+      if (!railGlass(S, p, s.well)) return say(p, railTool(S, p, s.well) ? 'Garnish goes on the glass' : 'Put a glass on the rail first');
       return openPanel(S, p, s);
-    case 'mix':
-      if (!h) return openPanel(S, p, s);
-      if (h.kind !== 'tin' && h.kind !== 'mixglass') return say(p, 'Hands are full');
-      if (total(h) === 0) { p.held = null; Sfx.place(); return; } // put the empty tool back
-      return say(p, h.kind === 'tin' ? 'Hold to shake' : 'Hold to stir', 1);
+    case 'mix': {
+      if (h && h.kind !== 'glass') return say(p, 'Hands are full');
+      const tool = railTool(S, p, s.well);
+      if (!tool) return openPanel(S, p, s);
+      if (total(tool) === 0) { offRail(S, s.well, tool); Sfx.place(); return; }      // put the empty tool back
+      if (!tool.method) return say(p, tool.kind === 'tin' ? 'Hold to shake' : 'Hold to stir', 1);
+      if (!railGlass(S, p, s.well)) return say(p, 'Get a glass to strain into');
+      return strainOnRail(S, p, s.well);
+    }
+    case 'rail': {
+      const n = s.well, tool = railTool(S, p, n), glass = railGlass(S, p, n);
+      if (h) return h.kind === 'glass' ? setDown(S, p, n) || say(p, 'Your rail already has a glass') : say(p, 'Hands are full');
+      if (tool && tool.method && glass) return strainOnRail(S, p, n);
+      if (tool && total(tool) > 0) return say(p, tool.method ? 'Get a glass to strain into' : tool.kind === 'tin' ? 'Hold to shake' : 'Hold to stir', 1.2);
+      if (glass && total(glass) > 0) { offRail(S, n, glass); p.held = glass; Sfx.pick(); return; }      // take it to the guest
+      return say(p, tool || glass ? 'Add the ingredients' : 'Pick a glass, or a tin from Tools');
+    }
     case 'sink':
+      if (!h) {      // hands free: tip away what is on their rail, the tin first
+        const wells = S.wellSpans.map((sp, n) => n).sort((a, b) => distToRect(p.x, p.y, S.wellSpans[a]) - distToRect(p.x, p.y, S.wellSpans[b]));
+        for (const n of wells) for (const v of [railTool(S, p, n), railGlass(S, p, n)]) if (v && (total(v) > 0 || v.ice || (v.garnish && v.garnish.length))) {
+          emptyVessel(v); if (isTool(v)) offRail(S, n, v);
+          Sfx.pour(); return floater(S, p.x, p.y - 104, 'Dumped', '#aaa');
+        }
+      }
       if (!isVessel(h)) return say(p, h && h.kind === 'dirty' ? 'Dirty glasses go in the washer' : 'Nothing to dump');
       if (total(h) === 0 && !h.ice && !(h.garnish && h.garnish.length)) return say(p, 'Already empty');
       S.spills.push({ x: s.x + s.w / 2, y: s.y + s.h / 2, t: 0.6, c: mixColor(h) });
@@ -644,15 +730,13 @@ function interact(S, p, s = p.target) {
       return openPanel(S, p, s);
     case 'pos':
       if (p.role === 'barback') return say(p, 'Bartenders ring in drinks');
-      if (s.owner != null && s.owner !== p.idx) return say(p, `That's P${s.owner + 1}'s POS!`);
+      if (s.owners.length && !s.owners.includes(p.idx)) return say(p, `That's P${s.owners[0] + 1}'s POS!`);
       return ringIn(S, p);
     case 'counter':
       if (!h && s.slot) { p.held = s.slot; s.slot = null; Sfx.pick(); return; }
       if (h && !s.slot) { s.slot = h; p.held = null; Sfx.place(); return; }
       if (h && s.slot) {
         const a = h, b = s.slot;
-        if ((a.kind === 'tin' || a.kind === 'mixglass') && b.kind === 'glass') return strain(S, p, a, b);
-        if (a.kind === 'glass' && (b.kind === 'tin' || b.kind === 'mixglass')) return strain(S, p, b, a);
         if (a.kind === 'dirty' && b.kind === 'dirty') return mergeDirty(S, p, s);
         return say(p, 'Counter is taken');
       }
@@ -699,7 +783,7 @@ function deliver(S, p, s, supply) {
   if (!h.list.length) p.held = null;
   const well = S.wells[s.well];
   if (supply === 'ice') well.ice = ICE_MAX;
-  else if (supply === 'garnish') for (const g in S.garnish) S.garnish[g] = GARNISH_STOCK;
+  else if (supply === 'garnish') for (const g in well.garnish) well.garnish[g] = GARNISH_STOCK;
   else for (const id in well.ings) if (INGREDIENTS[id].station === supply) well.ings[id] = INGREDIENTS[id].bottle;
   p.stats.restocks++;
   Sfx.refill();
@@ -731,13 +815,21 @@ function guestAct(S, p, mat) {
   if (waiting && h && h.kind === 'glass') return 'serve';
   if (waiting && !h && c.looksYoung && !c.idChecked) return 'id';
   if (waiting && !h && (c.drunk || (c.age < 21 && c.idChecked))) return 'cutoff';
+  if (waiting && !h && ready(S, p)) return 'serve';      // straight off the rail
   return '';
+}
+
+// The finished drink on the rail in front of them, if there is one.
+function ready(S, p) {
+  const n = wellAt(S, p), glass = railGlass(S, p, n);
+  return glass && total(glass) > 0 && !railTool(S, p, n) ? glass : null;
 }
 
 function guestAction(S, p) {
   const mat = p.guest;
   if (!mat) return;
   const act = guestAct(S, p, mat), c = S.customers[mat.seat];
+  if (act === 'serve' && !p.held) { const glass = ready(S, p); if (mat.slot) return say(p, 'Clear the dirty glass first!'); offRail(S, wellAt(S, p), glass); p.held = glass; }
   if (act === 'clear' || act === 'serve' || act === 'id') return interact(S, p, mat);
   if (act === 'cutoff') return cutOff(S, c, mat);
   if (p.held && p.held.kind === 'glass' && mat.slot) return say(p, 'Clear the dirty glass first!');
@@ -770,40 +862,51 @@ function updatePanel(S, p, inp, dt) {
     case 'glassrack':
       if (!inp.actPressed) return;
       if (S.glasses[id] <= 0) return say(p, `Out of clean ${GLASSES[id].name}s! Bus & wash!`);
-      S.glasses[id]--;
-      if (h && (h.kind === 'tin' || h.kind === 'mixglass')) { const g = newGlass(id); strain(S, p, h, g); p.held = g; }
-      else p.held = newGlass(id);
+      {
+        // It goes on the rail of the well in front of this rack, or wherever their shaken tin is waiting for it.
+        const n = [s.well, ...S.wells.keys()].find(k => { const v = railTool(S, p, k); return v && v.method; }) ?? s.well, old = railGlass(S, p, n), tool = railTool(S, p, n);
+        if (old && (total(old) > 0 || old.ice)) return say(p, 'Finish the glass on your rail first');
+        if (old) { S.glasses[old.type]++; offRail(S, n, old); }
+        S.glasses[id]--;
+        putOnRail(S, p, n, newGlass(id));
+        if (tool && tool.method) strainOnRail(S, p, n);
+      }
       p.panel = null; Sfx.pick(); return;
     case 'mix':
       if (!inp.actPressed) return;
-      p.held = newTool(id); p.panel = null; Sfx.pick(); return;
+      putOnRail(S, p, s.well, newTool(id)); p.panel = null; Sfx.pick(); return;
     case 'stock':
       if (!inp.actPressed) return;
       if (p.held && p.held.kind === 'supply') p.held.list.push(id); else p.held = { kind: 'supply', list: [id] };
       Sfx.pick();
       if (p.held.list.length >= supplyCap(S, p)) p.panel = null;
       return;
-    case 'garnish':
-      if (!inp.actPressed || !h || h.kind !== 'glass') return;
-      if (h.garnish.includes(id)) return say(p, 'Already garnished with that', 1);
-      if (S.garnish[id] <= 0) return say(p, `Out of ${GARNISHES[id].name}! BARBACK!`);
-      S.garnish[id]--; h.garnish.push(id); Sfx.place();
-      floater(S, p.x, p.y - 104, GARNISHES[id].name, GARNISHES[id].color);
+    case 'garnish': {
+      const glass = railGlass(S, p, s.well);
+      if (!glass) { p.panel = null; return; }
+      if (!inp.actPressed) return;
+      if (glass.garnish.includes(id)) return say(p, 'Already garnished with that', 1);
+      const tray = S.wells[s.well].garnish;
+      if (tray[id] <= 0) return say(p, `Out of ${GARNISHES[id].name}! BARBACK!`);
+      tray[id]--; glass.garnish.push(id); Sfx.place();
+      railNote(S, p, s.well, glass, GARNISHES[id].name, GARNISHES[id].color);
       return;
+    }
     default: { // ingredient stations: one press adds a standard pour
-      if (!isVessel(h)) { p.panel = null; return; }
+      const v = building(S, p, s.well);
+      if (!v) { p.panel = null; return; }
       if (!inp.actPressed) return;
       const ing = INGREDIENTS[id];
-      if (h.contents[id]) return say(p, `${ing.name} is already in`, 1);
+      if (v.contents[id]) return say(p, `${ing.name} is already in`, 1);
       const amt = STANDARD_POUR[id];
       const well = S.wells[s.well]; // soda-gun lines have no bottle and never run out
       const stocked = ing.bottle ? well.ings[id] : Infinity;
       if (stocked < amt) return say(p, `Out of ${ing.name}! BARBACK!`);
       if (ing.bottle) well.ings[id] -= amt;
-      addIng(S, p, h, id, amt);
+      addIng(S, p, v, id, amt);
       p.pour = { id, t: 0.35 };
       Sfx.pour();
-      floater(S, p.x, p.y - 104, `+ ${ing.name}`, '#fff');
+      railNote(S, p, s.well, v, `+ ${ing.name}`, '#fff');
     }
   }
 }
@@ -847,7 +950,7 @@ function playerCollisions(S) {
     // Sprinting barback slams into a bartender → bartender goes down.
     for (const [bb, bt] of [[a, b], [b, a]]) {
       if (bb.role === 'barback' && bb.sprinting && bt.role === 'bartender' && bt.stun <= 0 && !bt.arrest) {
-        bt.stun = 1.7; bt.panel = null; bt.pour = null; bt.mixing = false;
+        bt.stun = 1.7; bt.panel = null; bt.focus = null; bt.pour = null; bt.mixing = false;
         dropHeld(S, bt, true);
         bt.stats.knockdowns++; bb.stats.crashes++; S.knockdowns++;
         bb.stun = 0.45; bb.sprinting = false; bb.stamina = Math.max(0, bb.stamina - 0.3);
@@ -872,14 +975,14 @@ function aiChooseTask(S, p) {
       const low = ids.filter(id => st.ings[id] <= INGREDIENTS[id].bottle * 0.25);
       if (low.length) return { type: 'fetch', supply: sid, well: w, urgent: low.some(id => st.ings[id] <= 0.5) };
     }
+    const g = Object.values(st.garnish);
+    if (g.some(n => n <= 2)) return { type: 'fetch', supply: 'garnish', well: w, urgent: g.some(n => n === 0) };
   }
   const dirty = S.stations.filter(s => s.type === 'mat' && s.slot && s.slot.kind === 'dirty');
   if (dirty.length) {
     const outOfGlass = Object.values(S.glasses).some(n => n === 0);
     return { type: 'bus', urgent: dirty.length >= 3 || outOfGlass };
   }
-  const g = Object.values(S.garnish);
-  if (g.some(n => n <= 3)) return { type: 'fetch', supply: 'garnish', urgent: g.some(n => n === 0) };
   return { type: 'idle', t: 1.5 + Math.random() };
 }
 
@@ -892,7 +995,7 @@ function aiSteer(p, tx, ty) {
 function approachPoint(s) {
   const left = FLOOR.x0 + PLAYER_R + 6, right = FLOOR.x1 - PLAYER_R - 6;
   if (s.type === 'mat') return { x: s.x + s.w / 2, y: LANE_Y0 + PLAYER_R + 4 };
-  if (s.y + s.h <= LANE_Y0) return { x: s.x + s.w / 2, y: LANE_Y0 + PLAYER_R + 4 }; // the wells
+  if (s.zone) return { x: s.zone.x + s.zone.w / 2, y: LANE_Y0 + PLAYER_R + 4 }; // the wells
   if (s.x < FLOOR.x0) return { x: left, y: s.y + s.h / 2 };
   if (s.x >= FLOOR.x1) return { x: right, y: s.y + s.h / 2 };
   return { x: s.x + s.w / 2, y: LANE_Y1 - PLAYER_R - 4 };
@@ -906,7 +1009,7 @@ function updateAI(S, p, dt) {
   let target = null;
   if (task.type === 'idle') {
     task.t -= dt;
-    const [mx, my] = aiSteer(p, FLOOR.x0 + 50, (LANE_Y0 + LANE_Y1) / 2);
+    const [mx, my] = aiSteer(p, 640, LANE_Y1 - 26);      // waits between the wells, out of everyone's way
     move(S, p, mx * 0.5, my * 0.5, false, dt);
     if (task.t <= 0) ai.task = null;
     return;
@@ -931,9 +1034,9 @@ function updateAI(S, p, dt) {
     if (!target || !p.held) { ai.task = null; return; }
   }
   const ap = approachPoint(target);
-  const dist = distToRect(p.x, p.y, target);
+  const dist = distToRect(p.x, p.y, target.zone || target);
   // Mats are across the bar: the AI reaches them from the lane edge, like everyone else.
-  const inReach = target.type === 'mat' ? p.y <= LANE_Y0 + PLAYER_R + 12 && Math.abs(p.x - (target.x + target.w / 2)) < target.w / 2 : dist <= PLAYER_R + REACH - 6;
+  const inReach = target.type === 'mat' ? p.y <= LANE_Y0 + PLAYER_R + 44 && Math.abs(p.x - (target.x + target.w / 2)) < target.w / 2 : dist <= PLAYER_R + REACH - 6;
   if (inReach) {
     ai.wait += dt;
     if (ai.wait < 0.25) return;
@@ -977,17 +1080,25 @@ function updateShift(S, inputs, dt) {
     if (p.stun > 0) { p.stun -= dt; p.sprinting = false; continue; }
     if (p.ai) { updateAI(S, p, dt); continue; }
     const inp = inputs[p.idx] || {};
+    // Clicked or tapped something within reach: that is what they use, until they take a step.
+    const at = inp.at && S.stations.find(s => s.id === inp.at);
+    if (at && at.type === 'mat') { if (canReach(S, p, at)) p.panel = null; }      // the guest button does the rest
+    else if (at && canReach(S, p, at)) {
+      const again = p.panel && p.panel.station === at;
+      p.panel = null; p.focus = p.target = at; face(p, at);
+      if (again) { move(S, p, 0, 0, false, dt); continue; }    // its list was open: put it away
+    }
+    if (p.focus && (Math.hypot(inp.mx || 0, inp.my || 0) > 0.1 || !canReach(S, p, p.focus))) p.focus = null;
     if (p.panel) {
       updatePanel(S, p, inp, dt);
-      if (p.panel && (distToRect(p.x, p.y, p.panel.station) > PLAYER_R + REACH + 4)) p.panel = null;
+      if (p.panel && !canReach(S, p, p.panel.station)) p.panel = null;
       move(S, p, 0, 0, false, dt);
       continue;
     }
-    // Mixing (hold at prep station).
+    // Mixing: hold at Tools, or on the tin itself. They pick it up off the rail for as long as they hold.
+    const was = p.mixing, t = p.target, v = t && (t.type === 'mix' || t.type === 'rail') && !p.held && p.role === 'bartender' ? railTool(S, p, t.well) : null;
     p.mixing = false;
-    const t = p.target;
-    if (inp.act && t && t.type === 'mix' && p.held && (p.held.kind === 'tin' || p.held.kind === 'mixglass') && total(p.held) > 0 && p.role === 'bartender') {
-      const v = p.held;
+    if (inp.act && v && total(v) > 0 && (!v.method || was)) {      // once it is ready and put down, the next press strains it
       const shake = v.kind === 'tin';
       const time = shake ? (S.up.tins ? 1.5 : 2.3) : (S.up.spoon ? 1.9 : 2.9);
       v.progress = Math.min(2.2, v.progress + dt / time);
@@ -1007,7 +1118,7 @@ function updateShift(S, inputs, dt) {
       continue;
     }
     move(S, p, inp.mx || 0, inp.my || 0, inp.sprint, dt);
-    p.target = findTarget(S, p);
+    p.target = p.focus || findTarget(S, p);
     p.guest = guestMat(S, p);
     if (inp.actPressed) { if (p.target) interact(S, p); else guestAction(S, p); }
     if (inp.altPressed) guestAction(S, p);

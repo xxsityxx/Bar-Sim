@@ -26,8 +26,8 @@ Then open http://localhost:8777. Opening `index.html` directly from disk also wo
   | ★★★★★ Master Mixologist | all 29 cocktails, at any bar | ×1.4 | after 10 shifts |
 
   The stations only stock what the shift's menu needs, so harder levels also mean fuller stations. Quick Play and Training let you pick any level.
-- **The bar:** laid out like a real one. Guests stand at the bar top along the top of the screen. Under it, facing them, are 4 wells, each a stainless unit with its own Juices, Ice, Soda Gun, Liquor and Tools and a speed rail on the bartender's side. Bartenders work the lane behind the wells. Behind them on the back bar are a POS for each bartender and the shared Glasses, Garnish, Sink and Washer. Ice, liquor and juices are stocked per well, so the barback has to restock each one. A bartender can use any well but can only ring in at their own POS (POS terminals with no bartender assigned are free to use).
-- **Drink building:** pick the glass, add ice, press each ingredient the drink needs (the right measure pours itself), shake or stir at Tools, then pick a glass at a Glasses rack to strain into it, garnish at the back bar, and serve across the bar with the guest button. Drinks are graded on the **combination** of ingredients, plus glass, ice, method and garnish. Measures still appear in the recipe book as real-world reference.
+- **The bar:** guests stand at the bar top along the top of the screen. Under it, facing them, are **2 wells** with the sink and the glass washer between them. A well is one stainless cocktail station: the **rail** (a steel drip mat) along the top, the garnish tray with the prep top (Tools) in front of it, the ice bin, the soda gun on the right, and the bottles along the front, **mixers on the left half and liquor on the right**. On the wall behind each well are a glass rack and a POS. One or two bartenders take a well each; with three or four they share, each with their own place on the rail. Ice, bottles, mixers and garnish are stocked per well, so the barback restocks each one. A bartender can use either well but only ring in at their own POS (a POS nobody is assigned to is free to use).
+- **Drink building:** drinks are built **on the rail**, not in the hand. Pick the shaker tin or mixing glass from Tools, or a glass from the rack: it goes on the rail, and ice, mixers, liquor and soda go into it there (a ring marks what the next ingredient goes into). Hold on Tools, or on the tin, to shake or stir; pick a glass and the tin is strained into it; garnish; then serve it straight off the rail with the guest button, or pick it up and walk it to a guest further along. The sink tips out whatever is on the rail. Drinks are graded on the **combination** of ingredients, plus glass, ice, method and garnish. Measures still appear in the recipe book as real-world reference.
 - **Watch the tin:** frost creeps up the tin (or mixing glass) as you shake or stir. When it glows and sparkles, it's ready. Keep going and it turns blue and drips, which means over-diluted and a point penalty.
 - **Guests:** they stand at the bar, hold their drink while they sip it, and set the empty glass back on the bar. Somebody has to bus it to the washer before that spot can be served again.
 - **Ring it in:** serving doesn't make money until you ring the drink in at the POS. If the guest leaves first, it's a free drink and a complaint.
@@ -49,14 +49,18 @@ Then open http://localhost:8777. Opening `index.html` directly from disk also wo
 
 Tab (or gamepad Y) opens the recipe book; the bar keeps running while it's open. Esc (or Start) pauses.
 
+### Mouse (player 1)
+
+Standing at a well, click the part you want: garnish, tools, ice, mixers, liquor, soda or the rail. Nobody has to shuffle along the bar for it. Hold the button on Tools, or on the tin, to shake or stir. Click a line of a list to pick it, or away from the list to close it. The glass rack, POS, sink, washer and the guest across the bar work the same way when they are within reach. Walking is still on the keys.
+
 ### Phone and tablet (one player, landscape)
 
-A phone (short side under 600 px) gets a **compact bar**: 2 wells and one of each shared station instead of 4 wells, still with 8 guests and the same rush. The bar is about half as long, so everything is drawn much bigger; the canvas widens to fill the screen and a strip on the right is kept clear for the buttons. Orders show as small tickets, drink lists as finger-sized tiles, and in Training the recipe is on the scoreboard. The layout is chosen when a shift starts: `setLayout()` in `js/shift.js` (sizes and stations), `geometry()` in `js/render2d.js` (where it all lands on the screen), `measure()` in `js/touch.js` (text sizes). Tablets and computers keep the full 4-well bar.
+A phone (short side under 600 px) gets a **compact bar**: the same 2 wells, 8 guests and rush, but a shorter bar with bigger wells, so everything is drawn much bigger; the canvas widens to fill the screen and a strip on the right is kept clear for the buttons. Orders show as small tickets, drink lists as finger-sized tiles, and in Training the recipe is on the scoreboard. The layout is chosen when a shift starts: `setLayout()` in `js/shift.js` (sizes and stations), `geometry()` in `js/render2d.js` (where it all lands on the screen), `measure()` in `js/touch.js` (text sizes). Tablets and computers get the full-length bar.
 
 | | |
 |---|---|
 | Walk | drag anywhere on the bar (a joystick appears under your thumb), or tap the floor to walk there |
-| Use a station | tap it (a well, the glass rack, the POS...): you walk there and its list opens. Tap an item to pick it; tap anywhere else to close the list (and carry on with that tap) |
+| Use a station | tap it (part of a well, the glass rack, the POS...): if it is out of reach you walk there first, then its list opens. Press and hold on Tools, or on the tin, to shake or stir. Tap an item to pick it; tap anywhere else to close the list (and carry on with that tap) |
 | USE button | does what Space does; hold it at Tools to shake or stir |
 | GUEST button / tap a guest | serves, clears a glass, checks ID or cuts off, like Q |
 | RUN button | sprint while held |
@@ -75,7 +79,8 @@ Held upright, the game asks to be turned and pauses the shift. It also pauses wh
 | `js/characters.js` | The wardrobe (`LOOK_OPTIONS`), the eight ready-made bartenders (`PRESETS`), saved looks, and the people themselves, drawn from three sides in every pose. To add an item: add it to `LOOK_OPTIONS` and draw it in that slot's function; the wardrobe screen and the guests pick it up. |
 | `js/ui.js` | Menus, career save, crew setup, shift reports. |
 | `js/input.js` | Keyboard + gamepad mapping for 4 players. Touch is merged into player 1 here. |
-| `js/touch.js` | Touch controls: floating joystick, USE / GUEST / RUN, tap-to-walk, tap-to-use, tap a drink-list item, rotate prompt, full screen. Only active on touch screens (or `?touch=1`). |
+| `js/mouse.js` | The mouse for player 1: click a part of the well, a list line or a guest; hold to shake. Steps aside once touch is in use. |
+| `js/touch.js` | Touch controls: floating joystick, USE / GUEST / RUN, tap-to-walk, tap-to-use, hold-to-shake, tap a drink-list item, rotate prompt, full screen. Only active on touch screens (or `?touch=1`). |
 | `js/audio.js` | Placeholder synthesized SFX, plus the looping bar chatter and muffled shift music from `audio/`. |
 
 

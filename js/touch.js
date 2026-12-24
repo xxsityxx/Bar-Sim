@@ -1,6 +1,7 @@
 // Bar-Sim — touch play, for phones and tablets (one player).
 //   · Drag anywhere on the bar to walk: a floating joystick appears under your thumb.
-//   · Tap the floor to walk there. Tap a station (a well, the glass rack, the POS...) to walk there and use it. Tap a guest to
+//   · Standing at a well, tap any part of it to use it on the spot; hold a finger on Tools to shake or stir.
+//   · Tap the floor to walk there. Tap a station further off (a glass rack, the POS...) to walk there and use it. Tap a guest to
 //     walk to them and serve, clear their glass, check ID or cut them off, whichever the Guest button would do.
 //   · USE (hold to shake or stir), GUEST and RUN buttons sit under the right thumb. Book and Pause sit at the top right.
 //   · In a drink list, tap a row to pick it. Tap anywhere else to close the list.
@@ -11,7 +12,7 @@
 const TouchUI = (() => {
   const forced = /[?&]touch=1/.test(location.search);
   const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
-  // on: the controls are showing. phone: a small screen, which gets the compact 2-well bar. unit: canvas units per real pixel.
+  // on: the controls are showing. phone: a small screen, which gets the shorter bar. unit: canvas units per real pixel.
   // k and hudK: how much bigger text and boxes, and the scoreboard, are drawn on the canvas, which the screen then shrinks.
   // gutter: canvas units kept clear on the right of a phone screen, where the buttons sit.
   // low: use lighter graphics. portrait: held sideways it is a different game, so it asks to be turned.
@@ -19,7 +20,7 @@ const TouchUI = (() => {
   const GUTTER_PX = 104, PHONE_PX = 600;
   const stick = { x: 0, y: 0 };
   const held = { act: false, alt: false, sprint: false };
-  const once = { book: false, pause: false, left: false, act: false, alt: false, pickRow: null };
+  const once = { book: false, pause: false, left: false, act: false, alt: false, pickRow: null, at: null };
   let target = null, lastPos = null, stuckSince = 0;
   let field = null;     // the finger that is on the playing field
   let canvas = null, base = null, knob = null;
@@ -70,15 +71,20 @@ const TouchUI = (() => {
   function moveKnob(dx, dy) { knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`; }
   function hideStick() { base.classList.remove('on'); }
 
+  const onList = q => { const h = window.UIHits && UIHits.panel; return !!h && q.x >= h.x && q.x <= h.x + h.w && q.y >= h.y && q.y <= h.y + h.h; };
+
   // ——— The playing field: drag to walk, tap to go ——————————————————————
   function attachField() {
     canvas.addEventListener('pointerdown', e => {
       if (!T.on || field) return;
-      field = { id: e.pointerId, sx: e.clientX, sy: e.clientY, t0: performance.now(), drag: false };
+      field = { id: e.pointerId, sx: e.clientX, sy: e.clientY, t0: performance.now(), drag: false, mix: false };
+      const p = me(), q = toCanvas(e.clientX, e.clientY), s = p && !p.held && !(p.panel && onList(q)) && Game.state === 'shift' && !Game.paused && View.stationAt(q.x, q.y, Game.S);
+      const v = s && (s.type === 'mix' || s.type === 'rail') && canReach(Game.S, p, s) ? railTool(Game.S, p, s.well) : null;
+      if (v && total(v) > 0 && !v.method) { field.mix = held.act = true; once.at = s.id; target = null; }   // hold to shake or stir
       try { canvas.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ }
     });
     canvas.addEventListener('pointermove', e => {
-      if (!field || e.pointerId !== field.id) return;
+      if (!field || e.pointerId !== field.id || field.mix) return;
       const dx = e.clientX - field.sx, dy = e.clientY - field.sy, len = Math.hypot(dx, dy);
       if (!field.drag && len > DRAG_PX) { field.drag = true; target = null; showStick(field.sx, field.sy); }
       if (field.drag) {
@@ -90,6 +96,7 @@ const TouchUI = (() => {
     const end = e => {
       if (!field || e.pointerId !== field.id) return;
       const f = field; field = null;
+      if (f.mix) { held.act = false; return; }
       stick.x = stick.y = 0; hideStick();
       if (!f.drag && e.type === 'pointerup' && performance.now() - f.t0 < TAP_MS) tap(e.clientX, e.clientY);
     };
@@ -103,8 +110,8 @@ const TouchUI = (() => {
     const p = me(); if (!p) return;
     const q = toCanvas(cx, cy);
     if (p.panel) {
-      const h = window.UIHits && UIHits.panel;
-      if (h && q.x >= h.x && q.x <= h.x + h.w && q.y >= h.y && q.y <= h.y + h.h) {
+      if (onList(q)) {
+        const h = UIHits.panel;
         const i = h.cells.findIndex(c => q.x >= c.x && q.x <= c.x + c.w && q.y >= c.y && q.y <= c.y + c.h);
         if (i >= 0) once.pickRow = i;
         else if (q.y < h.cells[0].y) once.left = true;   // the title row, with its ✕
@@ -114,13 +121,15 @@ const TouchUI = (() => {
     }
     if (q.y < 46 * T.hudK + 2) return;   // the scoreboard
     const hit = View.pick(q.x, q.y, Game.S);
-    if (hit) target = { x: hit.x, y: hit.y, use: hit.use, look: hit.look };
+    if (!hit) return;
+    target = hit;
+    if (hit.station && canReach(Game.S, p, hit.station)) { once.left = false; arrive(); }      // no need to walk
   }
 
-  // The walk is over: face what was tapped, and use it.
-  function arrive(p) {
-    if (target.look) { const dx = target.look.x - p.x, dy = target.look.y - p.y, l = Math.hypot(dx, dy) || 1; p.fx = dx / l; p.fy = dy / l; }
+  // They are there: use what was tapped.
+  function arrive() {
     if (target.use) once[target.use] = true;
+    if (target.station) once.at = target.station.id;
     target = null;
   }
 
@@ -141,13 +150,13 @@ const TouchUI = (() => {
       if (p.stun > 0 || p.arrest) target = null;
       else {
         const dx = target.x - p.x, dy = target.y - p.y, d = Math.hypot(dx, dy), now = performance.now();
-        if (d <= 10) { arrive(p); }
+        if (d <= 10) arrive();
         else {
           s.mx = dx / d; s.my = dy / d; s.analog = true;
           // Blocked (by another person, or a wall)? Give up after a moment, using the station if we got close.
           if (lastPos && Math.hypot(p.x - lastPos.x, p.y - lastPos.y) < 0.4) {
             if (!stuckSince) stuckSince = now;
-            if (now - stuckSince > 600) { if (d < 60) arrive(p); else target = null; }
+            if (now - stuckSince > 600) { if (d < 60) arrive(); else target = null; }
           } else stuckSince = 0;
           lastPos = { x: p.x, y: p.y };
         }
@@ -155,6 +164,7 @@ const TouchUI = (() => {
     } else { lastPos = null; stuckSince = 0; }
     s.act = held.act || once.act; s.alt = held.alt || once.alt; s.sprint = held.sprint;
     if (once.left) s.left = true;
+    s.at = once.at;
     if (p && p.panel && !once.left) target = null;   // a list opened (we arrived), so the walk is over
     return s;
   }
@@ -162,8 +172,8 @@ const TouchUI = (() => {
   // One-shot presses meant for the whole game (Book, Pause); cleared as they are read.
   function takeGlobal() { const r = { pause: once.pause, book: once.book }; once.pause = once.book = false; return r; }
   // Called once per frame after player 1's input was read: one-frame presses are used up.
-  function endFrame() { once.act = once.alt = once.left = false; }
-  function reset() { stick.x = stick.y = 0; held.act = held.alt = held.sprint = false; once.book = once.pause = once.left = once.act = once.alt = false; once.pickRow = null; target = null; }
+  function endFrame() { once.act = once.alt = once.left = false; once.at = null; }
+  function reset() { stick.x = stick.y = 0; held.act = held.alt = held.sprint = false; once.book = once.pause = once.left = once.act = once.alt = false; once.pickRow = once.at = null; target = null; }
 
   // ——— Switching on ———————————————————————————————————————————
   function enable() {

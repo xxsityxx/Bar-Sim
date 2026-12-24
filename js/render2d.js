@@ -7,7 +7,7 @@
 
 const View = (() => {
   const TAU = Math.PI * 2;
-  const STEEL = '#e2dace', WOOD = '#a56a40';
+  const STEEL = '#dfe0db', STEEL_DK = '#b9bdb9', CABINET = '#54423b', SPOUT = '#3f83c9';
   let G = null, builtFor = null, builtKey = '', lastTime = 0;
   const bgEl = document.getElementById('bg'), bg = bgEl.getContext('2d', { alpha: false });
   const base = document.createElement('canvas');       // the bar with its stations left out: what a repaint starts from
@@ -16,7 +16,7 @@ const View = (() => {
   const stats = { sprites: 0, stations: 0, layers: 0 };
 
   const isBack = s => s.y >= LANE_Y1 && s.type !== 'counter';
-  const isWell = s => s.y >= WELL_Y0 && s.y + s.h <= LANE_Y0;
+  const isWell = s => !!s.zone && s.well != null, isFront = s => !!s.zone;
   const seatOf = (S, i) => S.stations.find(s => s.type === 'mat' && s.seat === i);
 
   // ——— Where things are on the canvas ————————————————————————————————————
@@ -27,12 +27,12 @@ const View = (() => {
     const c = S.compact, k = K(), gutter = c ? TouchUI.gutter : 0;
     const room = c ? 42 * k : (S.cfg.mode === 'training' ? 122 : 58) * k;             // the order tickets, under the scoreboard
     const top = hudHeight() + room, h = H - top;
-    const share = c ? [0.205, 0.115, 0.2, 0.27, 0.185] : [0.17, 0.115, 0.185, 0.27, 0.2];
+    const share = c ? [0.18, 0.105, 0.305, 0.2, 0.185] : [0.17, 0.115, 0.205, 0.275, 0.165];
     const b = []; let y = top;
     for (const f of share) { y += h * f; b.push(y); }
-    const z = (W - gutter - 12) / (FLOOR.x1 - FLOOR.x0 + 120 + (c ? 4 : -12));
+    const z = (W - gutter - 12) / (FLOOR.x1 - FLOOR.x0 + 120 + 4);
     const cx = (W - gutter) / 2, ps = h * share[0] / 73;
-    return { c, z, cx, b, ps, headTop: top, cut: b[0], a: c ? 1.5 : 1, lh: 14 * k };
+    return { c, z, cx, b, ps, headTop: top, cut: b[0], a: c ? 1.5 : 1.25, lh: 14 * k };
   }
   const X = x => G.cx + (x - 640) * G.z;
   function Y(y) {
@@ -41,6 +41,9 @@ const View = (() => {
     for (let i = 1; i < 5; i++) if (y <= LAY[i]) return b[i - 1] + (y - LAY[i - 1]) / (LAY[i] - LAY[i - 1]) * (b[i] - b[i - 1]);
     return b[4] + (y - LAY[4]) * G.z;
   }
+  // Where people's feet are drawn. Someone right up against the bar is drawn a little way down the floor, so they do not cover the well.
+  const footY = y => { const b = G.b, off = (b[3] - b[2]) * 0.36; return b[2] + off + (y - LANE_Y0) / (LANE_Y1 - LANE_Y0) * (b[3] - b[2] - off); };
+  const laneY = cy => { const b = G.b, off = (b[3] - b[2]) * 0.36; return LANE_Y0 + (cy - b[2] - off) / (b[3] - b[2] - off) * (LANE_Y1 - LANE_Y0); };
   const rectOf = s => ({ x: X(s.x), y: Y(s.y), w: s.w * G.z, h: Y(s.y + s.h) - Y(s.y) });
 
   // ——— Pictures kept between frames ——————————————————————————————————————
@@ -123,11 +126,11 @@ const View = (() => {
     g.fillStyle = shade(P.counter, -0.05); g.fillRect(0, b1, W, b2 - b1);
     g.fillStyle = 'rgba(66,28,10,0.25)'; g.fillRect(0, b1, W, 7 * a);
     line(g, b1);
-    S.wellSpans.forEach((sp, i) => {
-      const sx = X(sp.x0) - 4 * a, sw2 = (sp.x1 - sp.x0) * G.z + 8 * a, owner = S.stations.find(s => s.type === 'pos' && s.well === i).owner;
-      plate(g, sx, b1 + 4 * a, sw2, b2 - b1 - 6 * a, 10 * a);
-      rr(g, sx + 9 * a, b2 - 8.5 * a, sw2 - 18 * a, 4.6 * a, 2.3 * a); g.fillStyle = owner != null ? PLAYER_COLORS[owner] : '#a3968a'; g.fill();
-    });
+    // Cupboard doors fill the space between the stations.
+    const fronts = [...S.wellSpans, ...S.stations.filter(s => isFront(s) && !isWell(s))].map(s => [X(s.x), X(s.x + s.w)]).sort((p, q) => p[0] - q[0]);
+    [[X(FLOOR.x0) - 150 * a, 0], ...fronts].forEach(([, from], i) => { const l = i ? from : 0, to = (fronts[i] || [W])[0], n = Math.max(1, Math.round((to - l) / (105 * a))), w = (to - l) / n; if (to - l > 34 * a) for (let j = 0; j < n; j++) { slab(g, l + j * w + 7 * a, b1 + 15 * a, w - 14 * a, b2 - b1 - 25 * a, 7 * a, shade(P.counter, 0.03), 1.8); circle(g, l + j * w + w / 2, b1 + 27 * a, 3 * a); ink(g, '#f0b93a', 1.3 * a); } });
+    S.wellSpans.forEach((sp, i) => paintCabinet(g, S, sp, i));
+    S.stations.filter(s => isFront(s) && !isWell(s)).forEach(s => { const r = rectOf(s); slab(g, r.x, r.y + 5 * a, r.w, r.h - 7 * a, 6 * a, STEEL, 2); });
     // Work lane: planks and a rubber mat.
     const rows = 6, rh = (b3 - b2) / rows;
     for (let i = 0; i < rows; i++) {
@@ -152,7 +155,7 @@ const View = (() => {
     g.fillStyle = 'rgba(66,28,10,0.25)'; g.fillRect(0, b4, W, 6 * a);
     line(g, b4);
     if (!S.compact) S.wellSpans.forEach((sp, i) => {      // whose well is whose, on the front of the back bar
-      const owner = S.players.find(p => p.well === i), label = owner ? `Well ${i + 1} · ${owner.name}` : `Well ${i + 1}`, k = K();
+      const crew = S.players.filter(p => p.well === i), owner = crew[0], label = owner ? `Well ${i + 1} · ${crew.map(p => p.name).join(' + ')}` : `Well ${i + 1}`, k = K();
       const cx = X((sp.x0 + sp.x1) / 2), cy = (b4 + H) / 2 + 1;
       g.font = `800 ${13 * k}px ${FONT}`; const pw = g.measureText(label).width + 26 * k;
       rr(g, cx - pw / 2, cy - 11 * k, pw, 22 * k, 11 * k); ink(g, owner ? owner.color : MINT, 2);
@@ -160,49 +163,128 @@ const View = (() => {
     });
   }
 
-  // ——— Stations ———————————————————————————————————————————————————————
-  function bottle(g, cx, by, w, h, color, frac, juice) {
-    const a = G.a, body = h * (juice ? 0.76 : 0.68), nw = w * (juice ? 0.5 : 0.36), l = cx - w / 2, r = cx + w / 2, t = by - body, n = by - h, glass = '#eef0e2';
-    const p = new Path2D(); p.moveTo(cx - nw / 2, n + 2 * a); p.lineTo(cx + nw / 2, n + 2 * a); p.lineTo(cx + nw / 2, t - body * 0.08); p.quadraticCurveTo(r, t + body * 0.02, r, t + body * 0.16); p.lineTo(r, by - 3 * a); p.quadraticCurveTo(r, by, r - 3 * a, by); p.lineTo(l + 3 * a, by); p.quadraticCurveTo(l, by, l, by - 3 * a); p.lineTo(l, t + body * 0.16); p.quadraticCurveTo(l, t + body * 0.02, cx - nw / 2, t - body * 0.08); p.closePath();
-    g.fillStyle = glass; g.fill(p);
-    const fh = body * clamp(frac, 0, 1);
-    g.save(); g.clip(p); if (fh > 1) { g.fillStyle = color; g.fillRect(l, by - fh, w, fh); }
-    if (!juice && w > 9 * a) { g.fillStyle = '#fdf3df'; g.fillRect(l, by - body * 0.62, w, body * 0.34); g.fillStyle = lineOf(color); g.fillRect(l, by - body * 0.62, w, a); g.fillRect(l, by - body * 0.28, w, a); g.fillStyle = shade(color, -0.12); g.beginPath(); g.arc(cx, by - body * 0.45, Math.min(w * 0.2, body * 0.1), 0, TAU); g.fill(); }
-    g.fillStyle = 'rgba(92,38,14,0.13)'; g.fillRect(r - w * 0.22, n, w * 0.22, h); g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillRect(l + w * 0.16, t + body * 0.14, 1.5 * a, body * 0.16); g.restore();
-    g.lineJoin = 'round'; g.strokeStyle = mixInk(color); g.lineWidth = 1.5 * a; g.stroke(p);
-    rr(g, cx - nw / 2 - a, n - 1.5 * a, nw + 2 * a, 5 * a, 1.6 * a); ink(g, juice ? '#d9604a' : '#8a5a38', 1.2 * a);
+  // One well with everything taken out: a dark cabinet with a steel drip rail along the top, a steel deck, the speed rail's trough
+  // along the front, and the soda gun's steel section on the right.
+  const part = (R, x0, y0, x1, y1) => ({ x: R.x + R.w * x0, y: R.y + R.h * y0, w: R.w * (x1 - x0), h: R.h * (y1 - y0) });
+  function paintCabinet(g, S, sp, i) {
+    const a = G.a, R = rectOf(sp), fillPart = (q, c) => { g.fillStyle = c; g.fillRect(q.x, q.y, q.w, q.h); };
+    slab(g, R.x - 3 * a, R.y + 2 * a, R.w + 6 * a, R.h - 3 * a, 7 * a, CABINET, 2.2);
+    // The rail: a steel mat full of drain slots, for building drinks on.
+    const d = part(R, 0.012, 0.018, 0.988, 0.155);
+    slab(g, d.x, d.y, d.w, d.h, 3 * a, STEEL, 1.6);
+    g.fillStyle = '#8f9693'; g.beginPath();
+    for (let row = 0, n = Math.max(2, Math.floor((d.h - 3 * a) / (4.4 * a))); row < n; row++) for (let x = d.x + 6 * a + (row % 2) * 3.4 * a; x < d.x + d.w - 5 * a; x += 6.8 * a) { const y = d.y + d.h * (row + 0.6) / (n + 0.2); g.moveTo(x + 2 * a, y); g.ellipse(x, y, 2 * a, a, 0, 0, TAU); }
+    g.fill();
+    const deck = part(R, 0.012, 0.17, 0.8, 0.64); slab(g, deck.x, deck.y, deck.w, deck.h + 6 * a, 4 * a, STEEL, 1.6);
+    const gun = part(R, 0.807, 0.17, 0.988, 0.955); slab(g, gun.x, gun.y, gun.w, gun.h, 4 * a, STEEL, 1.6);
+    const front = part(R, 0.012, 0.64, 0.797, 0.955); slab(g, front.x, front.y, front.w, front.h, 4 * a, '#cfd2cd', 1.6);
+    const kick = part(R, 0.05, 0.972, 0.95, 0.99), crew = posCrewOf(S, i);
+    crew.forEach((c, j) => { rr(g, kick.x + kick.w * j / crew.length, R.y + R.h - 5.4 * a, kick.w / crew.length - 2 * a, 3.2 * a, 1.6 * a); g.fillStyle = c; g.fill(); });
   }
-  const mixInk = c => lineOf(shade(c, -0.18));
-  function bottles(g, S, s, r, juice) {
-    const ids = S.vs.ings.filter(id => INGREDIENTS[id].station === s.type), n = ids.length, st = S.wells[s.well].ings;
-    if (!n) return;
-    const rows = n > 10 ? 3 : n > 4 ? 2 : 1, per = Math.ceil(n / rows), bh = r.h * (rows === 1 ? 0.92 : rows === 2 ? 0.66 : 0.54), dx = Math.min(r.w / per, 24 * G.a), bw = Math.min(dx * 0.84, 16 * G.a);
-    ids.forEach((id, i) => {
-      const row = Math.floor(i / per), inRow = Math.min(per, n - row * per), y = r.y + bh + (rows > 1 ? row * (r.h - bh) / (rows - 1) : (r.h - bh) / 2);
-      bottle(g, r.x + r.w / 2 + (i % per - (inRow - 1) / 2) * dx, y, bw, bh, INGREDIENTS[id].color, st[id] / INGREDIENTS[id].bottle, juice);
+  const posCrewOf = (S, i) => { const o = S.stations.find(s => s.type === 'pos' && s.well === i).owners; return o.length ? o.map(k => PLAYER_COLORS[k]) : ['#a3968a']; };
+
+  // ——— Stations ———————————————————————————————————————————————————————
+  // Each spirit has its own bottle: [glass, label, shoulders (0 square to 1 sloping), width]. Juices share a plain one with a red cap.
+  const BOTTLES = {
+    vodka: ['#c3d8ee', '#4a78b8', 0.5, 1], gin: ['#8fd0c4', '#fdf3df', 0.1, 1.06], white_rum: ['#eef3f2', '#c0503a', 0.6, 1], aged_rum: ['#c98a3a', '#fdf3df', 0.3, 1.08], dark_rum: ['#7a4420', '#e8b94e', 0.7, 1],
+    tequila: ['#e3e8b8', '#6fae5c', 0, 1.1], bourbon: ['#c0712a', '#fdf3df', 0, 1.12], rye: ['#b4652a', '#5a8a5a', 0.5, 1], triple_sec: ['#f3dcae', '#ee8a3a', 0.8, 0.94], curacao: ['#e9a23b', '#4a78b8', 0.9, 1], sweet_vermouth: ['#7a2617', '#fdf3df', 0.8, 0.92],
+    dry_vermouth: ['#7fae6a', '#fdf3df', 0.8, 0.92], campari: ['#cf2438', '#fdf3df', 0.4, 0.96], aperol: ['#f26a1b', '#3f6ea8', 0.6, 1], kahlua: ['#4a2a18', '#e8b94e', 0.2, 1.08], angostura: ['#7a3a20', '#fdf3df', 0.6, 0.8],
+  };
+  function bottle(g, id, cx, by, w, h, frac) {
+    const a = G.a, juice = INGREDIENTS[id].station === 'mixers', [color, tag, slope, fat] = BOTTLES[id] || [INGREDIENTS[id].color, '#fdf3df', 0.5, 1];
+    w *= fat; const top = by - h, cap = juice ? h * 0.1 : h * 0.2, n = top + cap, body = (h - cap) * (juice ? 0.8 : 0.72), t = by - body, nw = Math.max(3 * a, w * (juice ? 0.52 : 0.34)), l = cx - w / 2, q = cx + w / 2, sh = body * (0.06 + slope * 0.16);
+    const p = new Path2D(); p.moveTo(cx - nw / 2, n); p.lineTo(cx + nw / 2, n); p.lineTo(cx + nw / 2, t); p.quadraticCurveTo(q, t, q, t + sh); p.lineTo(q, by - 3 * a); p.quadraticCurveTo(q, by, q - 3 * a, by); p.lineTo(l + 3 * a, by); p.quadraticCurveTo(l, by, l, by - 3 * a); p.lineTo(l, t + sh); p.quadraticCurveTo(l, t, cx - nw / 2, t); p.closePath();
+    if (!juice) {      // the pour spout: a stopper and a bent steel tube
+      g.lineCap = 'round'; g.beginPath(); g.moveTo(cx, n); g.quadraticCurveTo(cx, top + cap * 0.4, cx + nw * 0.7, top + a); g.strokeStyle = lineOf(SPOUT); g.lineWidth = Math.max(3.4 * a, nw * 0.62); g.stroke(); g.strokeStyle = SPOUT; g.lineWidth = Math.max(1.8 * a, nw * 0.62 - 1.8 * a); g.stroke();
+    }
+    g.fillStyle = '#eef0e6'; g.fill(p);
+    g.save(); g.clip(p); const fh = body * clamp(frac, 0, 1); if (fh > 1) { g.fillStyle = color; g.fillRect(l, by - fh, w, fh); }
+    if (!juice && w > 8 * a) { const ly = by - body * 0.66, lh2 = body * 0.4; g.fillStyle = tag; g.fillRect(l, ly, w, lh2); g.fillStyle = lineOf(tag); g.fillRect(l, ly, w, a); g.fillRect(l, ly + lh2, w, a); g.fillStyle = tag === '#fdf3df' ? shade(color, -0.1) : '#fdf3df'; g.beginPath(); g.arc(cx, ly + lh2 / 2, Math.min(w * 0.2, lh2 * 0.27), 0, TAU); g.fill(); }
+    g.fillStyle = 'rgba(92,38,14,0.13)'; g.fillRect(q - w * 0.22, top, w * 0.22, h); g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillRect(l + w * 0.14, t + sh * 0.7, 1.6 * a, body * 0.2); g.restore();
+    g.lineJoin = 'round'; g.strokeStyle = lineOf(shade(color, -0.18)); g.lineWidth = 1.5 * a; g.stroke(p);
+    rr(g, cx - nw / 2 - a, n - (juice ? cap * 0.7 : 1.5 * a), nw + 2 * a, juice ? cap : 4 * a, 1.4 * a); ink(g, juice ? '#d9604a' : SPOUT, 1.2 * a);
+  }
+  const stocked = (S, s) => S.vs.ings.filter(id => INGREDIENTS[id].station === s.type);
+  const level = (S, s, id) => S.wells[s.well].ings[id] / INGREDIENTS[id].bottle;
+
+  // The parts of a well. r: the part's own space.
+  function paintBottles(g, S, s, r) {      // half of the front: mixers on the left, liquor on the right
+    const a = G.a, ids = stocked(S, s), n = ids.length, w = r.w * 0.92, x0 = r.x + r.w * 0.04, by = r.y + r.h * 0.86, two = n > 7, front = two ? Math.ceil(n / 2) : n, dx = Math.min(w / front, 30 * a), bh = r.h * (two ? 0.66 : 0.8), bw = Math.min(dx * 0.86, bh * 0.44);
+    // With a long list there is a second row behind, showing its shoulders between the front bottles.
+    if (two) ids.slice(front).forEach((id, i, l) => bottle(g, id, x0 + w / 2 + (i - (l.length - 1) / 2) * dx, by - r.h * 0.17, bw, bh, level(S, s, id)));
+    ids.slice(0, front).forEach((id, i) => bottle(g, id, x0 + w / 2 + (i - (front - 1) / 2) * dx, by, bw, bh, level(S, s, id)));
+    slab(g, r.x + r.w * 0.025, r.y + r.h * 0.76, r.w * 0.955, r.h * 0.14, 2.5 * a, STEEL, 1.5);
+    g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillRect(r.x + r.w * 0.05, r.y + r.h * 0.785, r.w * 0.9, 1.4 * a);
+    if (s.type === 'mixers') { g.fillStyle = CABINET; g.fillRect(r.x + r.w - 1.5 * a, r.y + 3 * a, 1.5 * a, r.h * 0.85); }
+  }
+  function paintGarnish(g, S, s, r) {
+    const a = G.a, gs = S.vs.garnishes, q = inset(r, 3 * a), rows = gs.length > 7 && r.h > 20 * a ? 2 : 1, cols = Math.ceil(gs.length / rows), cw = q.w / cols, ch = q.h / rows;
+    slab(g, q.x - a, q.y - a, q.w + 2 * a, q.h + 2 * a, 4 * a, STEEL_DK, 1.6);
+    gs.forEach((id, i) => {
+      const x = q.x + (i % cols) * cw + a, y = q.y + Math.floor(i / cols) * ch + a, w = cw - 2 * a, h = ch - 2 * a, left = S.wells[s.well].garnish[id] / GARNISH_STOCK, n = Math.ceil(clamp(left, 0, 1) * 4);
+      rr(g, x, y, w, h, 3 * a); ink(g, '#fffdf6', 1.3 * a, '#8f8a80');
+      if (!n) return;
+      g.save(); rr(g, x + a, y + a, w - 2 * a, h - 2 * a, 2 * a); g.clip();
+      const sc = Math.min(w / 13, h / 13, 2.4 * a);
+      if (id === 'salt_rim') { ellipse(g, x + w / 2, y + h, w * 0.5, h * 0.2 * n); ink(g, '#ffffff', a, '#b9b3a6'); }
+      else for (let j = 0; j < n; j++) { g.save(); g.translate(x + w * (j % 2 ? 0.64 : 0.36), y + h * (0.86 - 0.62 * j / 4)); g.scale(sc, sc); g.rotate((hash(i * 7 + j) - 0.5) * 0.9); g.translate(id === 'coffee_beans' ? 0 : id === 'cherry' || id === 'olive' ? -4 : -7, id === 'cherry' || id === 'olive' ? -3 : 1); drawGarnish(g, id, 0, 0, ''); g.restore(); }
+      g.restore();
     });
+  }
+  function paintTools(g, S, s, r) {      // the steel prep top, with a tin, a mixing glass and a bar spoon on it
+    const a = G.a, q = inset(r, 3 * a), sc = Math.min(q.h / 38, q.w / 96), by = q.y + q.h - 2 * a;
+    slab(g, q.x - a, q.y - a, q.w + 2 * a, q.h + 2 * a, 4 * a, '#eceeea', 1.6);
+    g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 2 * a; g.lineCap = 'round'; g.beginPath(); g.moveTo(q.x + 6 * a, q.y + 5 * a); g.lineTo(q.x + q.w * 0.5, q.y + 5 * a); g.stroke();
+    drawVessel(g, newTool('tin'), q.x + q.w * 0.3, by, sc); drawVessel(g, newTool('mixglass'), q.x + q.w * 0.6, by, sc);
+    g.save(); g.translate(q.x + q.w * 0.86, by); g.scale(sc, sc); pen(g, 'M 0,-4 L 3,-33', '#6b645c', 3.6); pen(g, 'M 0,-4 L 3,-33', '#d3d4ce', 1.6); paint(g, disc(-0.6, -3, 4, 3), '#d3d4ce', 1.4); g.restore();
+  }
+  function paintIce(g, S, s, r) {
+    const a = G.a, q = inset(r, 3 * a), b = inset(r, 6.5 * a);
+    slab(g, q.x, q.y, q.w, q.h, 4 * a, '#eceeea', 1.8);
+    rr(g, b.x, b.y, b.w, b.h, 4 * a); ink(g, '#7e9fa3', 1.6 * a);
+    g.fillStyle = 'rgba(40,60,66,0.22)'; g.fillRect(b.x + a, b.y + a, b.w - 2 * a, b.h * 0.16);
+    g.save(); rr(g, b.x + a, b.y + a, b.w - 2 * a, b.h - 2 * a, 3 * a); g.clip();
+    const cs = Math.min(13 * a, b.w / 5), cols = Math.ceil(b.w / (cs * 0.8)), rows = Math.ceil(b.h / (cs * 0.62)), n = Math.ceil(S.wells[s.well].ice / ICE_MAX * rows);
+    for (let row = n - 1; row >= 0; row--) for (let c = -1; c <= cols; c++) {
+      const h = row * 40 + c + 7, x = b.x + (c + hash(h) * 0.5) * cs * 0.8, y = b.y + b.h - (row + 1) * cs * 0.62 + hash(h + 3) * cs * 0.3;
+      g.save(); g.translate(x + cs / 2, y + cs / 2); g.rotate((hash(h + 5) - 0.5) * 0.9); rr(g, -cs * 0.42, -cs * 0.42, cs * 0.84, cs * 0.84, 2.6 * a); ink(g, ['#fbfdfa', '#e6f2f2', '#d6e8ea'][Math.floor(hash(h + 9) * 3)], a, '#86a5aa'); g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillRect(-cs * 0.24, -cs * 0.26, cs * 0.24, cs * 0.12); g.restore();
+    }
+    g.restore();
+  }
+  function paintGun(g, S, s, r) {      // the soda gun in its holster, its hose going down into the steel
+    const a = G.a, q = inset(r, 4.5 * a), cx = r.x + r.w / 2, ids = stocked(S, s), w = Math.min(q.w * 0.7, 46 * a), h = Math.min(q.h * 0.36, w * 1.25), y = q.y + 2 * a, th = Math.min(1, q.w / (46 * a)), hy = q.y + q.h * 0.6;
+    rr(g, cx - q.w * 0.42, q.y - 1.5 * a, q.w * 0.84, q.h * 0.72, 5 * a); ink(g, '#c9ccc7', 1.4 * a);
+    ellipse(g, cx + q.w * 0.17, hy, q.w * 0.2, q.w * 0.13); ink(g, '#6b6a66', 2 * a, '#f2f3ef');
+    g.beginPath(); g.moveTo(cx, y + h); g.bezierCurveTo(cx - w * 0.1, y + h + q.h * 0.2, cx - q.w * 0.5, hy + q.h * 0.04, cx - q.w * 0.18, hy + q.h * 0.05); g.quadraticCurveTo(cx + q.w * 0.1, hy + q.h * 0.05, cx + q.w * 0.17, hy); g.lineCap = 'round';
+    g.strokeStyle = '#3a2c27'; g.lineWidth = 10 * a * th; g.stroke(); g.strokeStyle = '#7b6d66'; g.lineWidth = 6.4 * a * th; g.stroke(); g.strokeStyle = 'rgba(255,255,255,0.28)'; g.lineWidth = 1.8 * a * th; g.stroke();
+    slab(g, cx - w * 0.3, y + h * 0.78, w * 0.6, h * 0.4, 4 * a, '#8b8f8c', 1.6);
+    slab(g, cx - w / 2, y, w, h, 11 * a * th, '#5d504b', 1.8);
+    const n = Math.max(4, ids.length), rows = Math.ceil(n / 2), cr = Math.min(w / 5.6, h / (rows * 2.5));
+    for (let i = 0; i < n; i++) { circle(g, cx + (i % 2 ? 1 : -1) * w * 0.22, y + h * (i >> 1 | 0) / rows + h / rows / 2, cr); ink(g, ids[i] ? INGREDIENTS[ids[i]].color : '#76675f', 1.2 * a); }
+    // The steel front under it.
+    const fy = q.y + q.h * 0.76; g.fillStyle = '#c3c7c2'; g.fillRect(r.x + r.w * 0.08, fy, r.w * 0.84, 1.8 * a); g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillRect(r.x + r.w * 0.16, fy + 6 * a, 5 * a, q.h * 0.13);
   }
 
   function paintStation(g, S, s, t) {
     const R = rectOf(s), a = G.a, cx = R.x + R.w / 2, P = S.venue.pal, lh = G.lh;
     const label = (str, y, color = COCOA) => text(g, str, cx, y, { size: 10, color, outline: null, max: R.w - 3 });
-    // r: the space for the station itself, with its name above it (wells) or below it (back bar).
+    // r: the space for the station itself, with its name below it. The parts of a well have no lettering of their own: see drawNames.
     let r = R;
-    if (isWell(s)) { r = { x: R.x + 3 * a, y: R.y + lh + 3 * a, w: R.w - 6 * a, h: R.h - lh - 13 * a }; label(s.label, R.y + 5 * a + lh / 2); }
+    if (isFront(s) && !isWell(s)) { r = { x: R.x + 5 * a, y: R.y + 10 * a, w: R.w - 10 * a, h: R.h - lh - 18 * a }; label(s.label, R.y + R.h - 5 * a - lh / 2); }
     else if (isBack(s)) { r = { x: R.x + 7 * a, y: R.y + 9 * a, w: R.w - 14 * a, h: R.h - lh - 15 * a }; }
-    const owner = s.type === 'pos' && s.owner != null ? S.players[s.owner] : null;
-    if (isBack(s)) label(owner ? `${owner.name} POS` : s.label, R.y + R.h - 5.4 * a - lh / 2, owner ? shade(owner.color, -0.1) : COCOA);
+    const crew = s.type === 'pos' ? s.owners.map(i => S.players[i]) : [], owner = crew[0] || null;
+    if (isBack(s)) label(owner ? `${crew.map(p => p.name).join('+')} POS` : s.label, R.y + R.h - 5.4 * a - lh / 2, owner ? shade(owner.color, -0.1) : COCOA);
     const my = r.y + r.h / 2;
     switch (s.type) {
       case 'mat': case 'counter': {
-        const px = s.type === 'mat' ? 3 * a : 7 * a, w = R.w - px * 2, h = R.h - 14 * a;
-        slab(g, R.x + px, R.y + 7 * a, w, h, 8 * a, s.type === 'mat' ? P.mat : shade(P.top, 0.07), 1.8);
-        if (s.type === 'mat') { g.fillStyle = 'rgba(255,240,214,0.16)'; for (let x = R.x + px + 7 * a; x < R.x + px + w - 6 * a; x += 8 * a) for (let y = R.y + 13 * a; y < R.y + h; y += 8 * a) g.fillRect(x, y, 3 * a, 3 * a); }
+        const mat = s.type === 'mat', px = mat ? 3 * a : 7 * a, py = mat ? 8 * a : 7 * a, w = R.w - px * 2, h = R.h - py - (mat ? 2 * a : 7 * a);
+        slab(g, R.x + px, R.y + py, w, h, 8 * a, s.type === 'mat' ? P.mat : shade(P.top, 0.07), 1.8);
+        if (s.type === 'mat') { g.fillStyle = 'rgba(255,240,214,0.16)'; for (let x = R.x + px + 7 * a; x < R.x + px + w - 6 * a; x += 8 * a) for (let y = R.y + 13 * a; y < R.y + R.h - 7 * a; y += 8 * a) g.fillRect(x, y, 3 * a, 3 * a); }
         if (s.slot && s.type === 'mat') {      // on a bar napkin, so empties waiting to be cleared stand out from the dark mat
           const nw = Math.min(w * 0.72, h * 1.7);
-          rr(g, cx - nw / 2, R.y + 10 * a, nw, h - 6 * a, 4 * a); ink(g, '#fff6e4', 1.6 * a);
+          rr(g, cx - nw / 2, R.y + 10 * a, nw, h - 4 * a, 4 * a); ink(g, '#fff6e4', 1.6 * a);
         }
-        if (s.slot) drawItem(g, s.slot, cx, R.y + R.h - 10 * a, itemScale(s.slot, R.h - 14 * a), t);
+        if (s.slot) drawItem(g, s.slot, cx, R.y + R.h - (mat ? 5 : 10) * a, itemScale(s.slot, R.h - (mat ? 7 : 14) * a), t);
         break;
       }
       case 'stock':
@@ -213,35 +295,17 @@ const View = (() => {
         rr(g, R.x + 7 * a, R.y + 6 * a, R.w - 14 * a, lh, lh / 2); ink(g, MINT, 1.5 * a);
         text(g, 'Stock', cx, R.y + 6.6 * a + lh / 2, { size: 9.5, color: COCOA, outline: null, max: R.w - 20 * a });
         break;
-      case 'mixers': plateDark(g, r, '#c9dfd0'); bottles(g, S, s, inset(r, 2 * a), true); break;
-      case 'bottles': plateDark(g, r, WOOD); bottles(g, S, s, inset(r, 2 * a), false); break;
-      case 'ice': {
-        plateDark(g, r, '#8fb0ae');
-        const q = inset(r, 4 * a), cs = 9 * a, cols = Math.max(3, Math.floor(q.w / cs)), rows = Math.max(2, Math.floor(q.h / (cs * 0.86))), n = Math.ceil(S.wells[s.well].ice / ICE_MAX * cols * rows);
-        for (let i = 0; i < n; i++) { const x = q.x + (i % cols) * (q.w / cols), y = q.y + q.h - (Math.floor(i / cols) + 1) * (q.h / rows); rr(g, x + hash(i) * 2, y + hash(i + 9) * 2, cs - 1, cs - 1, 2 * a); ink(g, i % 3 ? '#fbfdf6' : '#e2f1ec', a, '#7d9a9c'); }
-        break;
-      }
-      case 'gun': {
-        const ids = S.vs.ings.filter(id => INGREDIENTS[id].station === 'gun'), w = Math.min(r.w * 0.72, 34 * a), h = Math.min(r.h * 0.5, 36 * a);
-        g.beginPath(); g.moveTo(cx, r.y + h); g.bezierCurveTo(cx + 2 * a, r.y + r.h, cx - r.w * 0.45, r.y + r.h, cx - r.w * 0.3, r.y + r.h * 0.62); g.lineCap = 'round';
-        g.strokeStyle = INK; g.lineWidth = 8 * a; g.stroke(); g.strokeStyle = '#8a7a72'; g.lineWidth = 4.8 * a; g.stroke();
-        slab(g, cx - w / 2, r.y + 2 * a, w, h, 9 * a, '#5d504b', 2);
-        const cr = Math.min(w / 6.4, h / 5.4);
-        for (let i = 0; i < Math.max(4, ids.length); i++) { circle(g, cx + (i % 2 ? 1 : -1) * w * 0.22, r.y + 2 * a + h * (0.24 + 0.27 * Math.floor(i / 2)), cr); ink(g, ids[i] ? INGREDIENTS[ids[i]].color : '#76675f', a); }
-        break;
-      }
-      case 'mix': {
-        const sc = Math.min(r.h / 40, r.w / 44);
-        rr(g, r.x, r.y + r.h - 9 * a, r.w, 9 * a, 4 * a); ink(g, '#6e9a80', 1.5 * a);
-        drawVessel(g, newTool('tin'), cx - r.w * 0.24, r.y + r.h - 4 * a, sc); drawVessel(g, newTool('mixglass'), cx + r.w * 0.24, r.y + r.h - 4 * a, sc);
-        break;
-      }
+      case 'mixers': case 'bottles': paintBottles(g, S, s, r); break;
+      case 'garnish': paintGarnish(g, S, s, r); break;
+      case 'mix': paintTools(g, S, s, r); break;
+      case 'ice': paintIce(g, S, s, r); break;
+      case 'gun': paintGun(g, S, s, r); break;
       case 'pos': {
-        const n = owner ? owner.unrung.length : S.players.reduce((q, p) => q + p.unrung.length, 0), w = Math.min(r.w * 0.86, 66 * a), h = Math.min(r.h * 0.74, 46 * a), y = r.y + (r.h - h - 8 * a) / 2;
+        const n = toRing(S, s), w = Math.min(r.w * 0.86, 66 * a), h = Math.min(r.h * 0.74, 46 * a), y = r.y + (r.h - h - 8 * a) / 2;
         rr(g, cx - w * 0.36, y + h - 3 * a, w * 0.72, 11 * a, 3 * a); ink(g, owner ? owner.color : '#a3968a', 1.8 * a);
         slab(g, cx - w / 2, y, w, h, 8 * a, '#6d5247', 2);
         rr(g, cx - w / 2 + 4 * a, y + 4 * a, w - 8 * a, h - 8 * a, 4 * a); ink(g, n && Math.floor(t * 3) % 2 ? MUSTARD : '#c5e6d0', a);
-        for (let i = 0; i < 6; i++) { rr(g, cx - w / 2 + 9 * a + (i % 3) * (w - 16 * a) / 3, y + 8.6 * a + Math.floor(i / 3) * (h - 14 * a) / 2, (w - 16 * a) / 3 - 3 * a, (h - 14 * a) / 2 - 3 * a, 2 * a); g.fillStyle = ['#6fae88', '#e8956a', '#6fae88', '#e8b94e', '#6fae88', '#6fae88'][i]; g.fill(); }
+        for (let i = 0; i < 6; i++) { rr(g, cx - w / 2 + 9 * a + (i % 3) * (w - 16 * a) / 3, y + 8.6 * a + Math.floor(i / 3) * (h - 14 * a) / 2, (w - 16 * a) / 3 - 3 * a, (h - 14 * a) / 2 - Math.min(3 * a, h * 0.07), 2 * a); g.fillStyle = ['#6fae88', '#e8956a', '#6fae88', '#e8b94e', '#6fae88', '#6fae88'][i]; g.fill(); }
         break;
       }
       case 'glassrack': {
@@ -254,32 +318,27 @@ const View = (() => {
         });
         break;
       }
-      case 'garnish': {
-        plateDark(g, r, '#fff6e4');
-        const gs = S.vs.garnishes, q = inset(r, 3 * a), { rows, cols } = grid(gs.length, q, 1.15), cw = q.w / cols, ch = q.h / rows;
-        gs.forEach((id, i) => {
-          const x = q.x + (i % cols) * cw, y = q.y + Math.floor(i / cols) * ch, n = Math.min(4, Math.ceil(S.garnish[id] / GARNISH_STOCK * 4)), cr = Math.min(cw / 4.6, ch / 3.6);
-          rr(g, x + a, y + a, cw - 2 * a, ch - 2 * a, 3 * a); ink(g, '#f0dcb8', a, '#c39a68');
-          for (let j = 0; j < n; j++) { circle(g, x + cw / 2 + (j % 2 ? 1 : -1) * cr * 0.8, y + ch / 2 + (n > 2 ? (j > 1 ? -0.7 : 0.6) : 0) * cr, cr * 0.95); ink(g, GARNISHES[id].color, a); }
-        });
-        break;
-      }
       case 'sink': {
-        const q = inset(r, 3 * a);
-        slab(g, q.x, q.y + 5 * a, q.w, q.h - 5 * a, 12 * a, '#c9c2b9', 2);
-        rr(g, q.x + 4 * a, q.y + q.h * 0.45, q.w - 8 * a, q.h * 0.55 - 4 * a, 7 * a); g.fillStyle = '#9cc8c4'; g.fill(); g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 1.6 * a; g.lineCap = 'round'; g.beginPath(); g.moveTo(q.x + 12 * a, q.y + q.h * 0.62); g.lineTo(q.x + 24 * a, q.y + q.h * 0.62); g.moveTo(q.x + q.w - 26 * a, q.y + q.h * 0.8); g.lineTo(q.x + q.w - 14 * a, q.y + q.h * 0.8); g.stroke();
-        ellipse(g, cx, q.y + q.h * 0.74, 6 * a, 2.6 * a); ink(g, '#6f8f8d', a);
-        rr(g, cx - 4 * a, q.y - 3 * a, 8 * a, q.h * 0.42, 3 * a); ink(g, '#eee7dc', 1.6 * a);
-        circle(g, cx - 13 * a, q.y + 3 * a, 4 * a); ink(g, '#d9604a', 1.3 * a); circle(g, cx + 13 * a, q.y + 3 * a, 4 * a); ink(g, '#5a8fb5', 1.3 * a);
+        // A deep basin with a tap, over a plain steel front.
+        const q = { x: r.x, y: r.y + r.h * 0.12, w: r.w, h: r.h * 0.58 };
+        slab(g, q.x, q.y, q.w, q.h, 12 * a, '#aeb5b2', 2);
+        rr(g, q.x + 5 * a, q.y + q.h * 0.3, q.w - 10 * a, q.h * 0.7 - 5 * a, 9 * a); ink(g, '#9cc8c4', 1.4 * a); g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1.8 * a; g.lineCap = 'round'; g.beginPath(); g.moveTo(q.x + 14 * a, q.y + q.h * 0.5); g.lineTo(q.x + 25 * a, q.y + q.h * 0.5); g.moveTo(q.x + q.w - 26 * a, q.y + q.h * 0.78); g.lineTo(q.x + q.w - 14 * a, q.y + q.h * 0.78); g.stroke();
+        ellipse(g, cx, q.y + q.h * 0.72, 7 * a, 3 * a); ink(g, '#6f8f8d', a);
+        rr(g, cx - 3.6 * a, r.y - a, 7.2 * a, q.h * 0.55, 3.4 * a); ink(g, '#f3f4f0', 1.6 * a);
+        circle(g, cx - 13 * a, r.y + 5 * a, 3.8 * a); ink(g, '#d9604a', 1.3 * a); circle(g, cx + 13 * a, r.y + 5 * a, 3.8 * a); ink(g, '#5a8fb5', 1.3 * a);
+        const f = { y: r.y + r.h * 0.78, h: r.h * 0.2 }; slab(g, r.x, f.y, r.w, f.h, 4 * a, '#cfd2cd', 1.4);
         break;
       }
       case 'washer': {
-        const on = S.washer.length > 0;
-        slab(g, r.x, r.y, r.w, r.h, 9 * a, '#e2dace', 2);
-        rr(g, r.x + 8 * a, r.y + 13 * a, r.w - 16 * a, r.h - 20 * a, 5 * a); ink(g, on ? '#8cc6c4' : '#7f9a98', 1.6 * a);
-        circle(g, r.x + r.w - 11 * a, r.y + 7 * a, 3 * a); ink(g, on ? '#8fd07a' : '#b9aca0', a);
-        rr(g, r.x + 8 * a, r.y + 5 * a, r.w * 0.4, 4 * a, 2 * a); g.fillStyle = '#b9aca0'; g.fill();
-        g.strokeStyle = 'rgba(255,250,234,0.45)'; g.lineWidth = 1.8 * a; g.beginPath(); for (let x = r.x + 18 * a; x < r.x + r.w - 12 * a; x += 10 * a) { g.moveTo(x, r.y + 17 * a); g.lineTo(x, r.y + r.h - 11 * a); } g.stroke();
+        const on = S.washer.length > 0, dy = r.y + r.h * 0.17;
+        slab(g, r.x, r.y, r.w, r.h * 0.13, 4 * a, '#5d504b', 1.6);
+        circle(g, r.x + r.w - 9 * a, r.y + r.h * 0.065, 3 * a); ink(g, on ? '#8fd07a' : '#b9aca0', a); circle(g, r.x + r.w - 19 * a, r.y + r.h * 0.065, 3 * a); ink(g, '#f0b93a', a);
+        slab(g, r.x, dy, r.w, r.h * 0.83, 6 * a, '#cfd2cd', 2);
+        rr(g, r.x + r.w * 0.16, dy + 4 * a, r.w * 0.68, 4 * a, 2 * a); ink(g, '#f3f4f0', 1.3 * a);
+        rr(g, r.x + 7 * a, dy + 12 * a, r.w - 14 * a, r.h * 0.83 - 18 * a, 5 * a); ink(g, on ? '#8cc6c4' : '#7f9a98', 1.6 * a);
+        g.save(); rr(g, r.x + 8 * a, dy + 13 * a, r.w - 16 * a, r.h * 0.83 - 20 * a, 4 * a); g.clip();
+        g.globalAlpha = 0.55; const sc = Math.min(r.w / 62, r.h / 62); ['rocks', 'highball'].forEach((ty, i) => drawVessel(g, { kind: 'glass', type: ty, contents: {}, garnish: [] }, cx + (i ? 0.2 : -0.2) * r.w, r.y + r.h - 8 * a, sc)); g.globalAlpha = 1;
+        g.strokeStyle = 'rgba(255,255,255,0.4)'; g.lineWidth = 4 * a; g.beginPath(); g.moveTo(r.x + r.w * 0.2, r.y + r.h); g.lineTo(r.x + r.w * 0.6, dy + 14 * a); g.stroke(); g.restore();
         break;
       }
     }
@@ -301,10 +360,10 @@ const View = (() => {
       case 'mat': case 'counter': return itemKey(s.slot);
       case 'ice': return S.wells[s.well].ice;
       case 'bottles': case 'mixers': { let k = ''; for (const id in S.wells[s.well].ings) if (INGREDIENTS[id].station === s.type) k += Math.round(S.wells[s.well].ings[id] / INGREDIENTS[id].bottle * 16) + ','; return k; }
-      case 'garnish': return S.vs.garnishes.map(id => Math.min(4, Math.ceil(S.garnish[id] / GARNISH_STOCK * 4))).join();
+      case 'garnish': return S.vs.garnishes.map(id => Math.min(4, Math.ceil(S.wells[s.well].garnish[id] / GARNISH_STOCK * 4))).join();
       case 'glassrack': return S.vs.glasses.map(id => S.glasses[id]).join();
       case 'washer': return S.washer.length > 0;
-      case 'pos': { const n = s.owner != null ? S.players[s.owner].unrung.length : S.players.reduce((a, p) => a + p.unrung.length, 0); return n ? Math.floor(t * 3) % 2 : 0; }
+      case 'pos': { const n = toRing(S, s); return n ? Math.floor(t * 3) % 2 : 0; }
       default: return '';
     }
   }
@@ -427,23 +486,23 @@ const View = (() => {
       if (p) drawPlayer(ctx, S, p, t, dt);
       else if (c) {
         const { view, flip } = viewOf(c.fx || 1, c.fy || 0);
-        stampPerson(ctx, person(c, { view, flip, walk: c.walk, moving: true, look: c.look, pose: 'idle', outfit: 'cop', expr: e.phase === 'enter' ? 'frustrated' : 'happy', seed: 3 }, t), X(c.x), Y(c.y));
+        stampPerson(ctx, person(c, { view, flip, walk: c.walk, moving: true, look: c.look, pose: 'idle', outfit: 'cop', expr: e.phase === 'enter' ? 'frustrated' : 'happy', seed: 3 }, t), X(c.x), footY(c.y));
       } else drawBrawl(ctx, e, t);
     }
   }
   function drawPlayer(ctx, S, p, t, dt) {
-    const barback = p.role === 'barback', x = X(p.x), y = Y(p.y);
+    const barback = p.role === 'barback', x = X(p.x), y = footY(p.y), tool = p.mixing ? railTool(S, p, p.target.well) : null, held = p.held || tool;
     let pose = 'idle';
-    if (p.mixing) pose = p.held && p.held.kind === 'tin' ? 'shake' : 'stir';
+    if (tool) pose = tool.kind === 'tin' ? 'shake' : 'stir';
     else if (p.pour) pose = 'pour';
     else if (p.held) pose = 'carry';
-    if (p.held && p.held.kind === 'mixglass') p.held.stirring = pose === 'stir';
+    if (tool) tool.stirring = pose === 'stir';
     // While mixing they turn round, so the frost on the tin can be seen.
     const { view, flip } = p.mixing ? { view: 'front', flip: 1 } : viewOf(p.fx, p.fy);
     const v = person(p, { view, flip, walk: p.walk * 1.25, moving: Math.hypot(p.vx, p.vy) > 5 && p.stun <= 0, look: p.ai ? AI_BARBACK_LOOK : Looks.cached(p.idx), pose: p.stun > 0 ? 'idle' : pose,
-      held: p.stun > 0 ? null : p.held, outfit: barback ? 'barback' : 'bartender', cap: barback ? (p.ai ? '#6b7b4a' : p.color) : null, expr: playerExpression(p), seed: p.idx }, t);
+      held: p.stun > 0 ? null : held, outfit: barback ? 'barback' : 'bartender', cap: barback ? (p.ai ? '#6b7b4a' : p.color) : null, expr: playerExpression(p), seed: p.idx }, t);
     // See-through at a well, so they do not hide what they are using.
-    const want = !p.mixing && p.stun <= 0 && p.y < LANE_Y0 + PLAYER_R + 40 ? 0.82 : 1;
+    const want = !p.mixing && p.stun <= 0 && p.y < LANE_Y0 + PLAYER_R + 40 ? 0.66 : 1;
     v.fade += (want - v.fade) * Math.min(1, dt * 10);
     if (!p.ai) { ellipse(ctx, x, y, 21 * G.ps, 7.5 * G.ps); ink(ctx, null, 3 * G.a, p.color); }
     const down = p.stun > 0 ? Math.min(1, (1.7 - p.stun) * 6) : 0;
@@ -454,7 +513,7 @@ const View = (() => {
   // Classic cartoon fight cloud: dust, flailing limbs, a hat, and a ring that shows how long it lasts.
   function drawBrawl(ctx, e, t) {
     const s = G.ps * 0.8;
-    ctx.save(); ctx.translate(X(e.x), Y(e.y)); ctx.scale(s, s);
+    ctx.save(); ctx.translate(X(e.x), footY(e.y)); ctx.scale(s, s);
     const y = -40, wob = k => Math.sin(t * 22 + k * 1.7) * 5;
     ellipse(ctx, 0, 0, 70, 16); ctx.fillStyle = 'rgba(96,52,20,0.25)'; ctx.fill();
     ctx.lineCap = 'round';
@@ -468,7 +527,7 @@ const View = (() => {
     ctx.beginPath(); ctx.moveTo(-14, 6); ctx.lineTo(-11, -8); ctx.quadraticCurveTo(0, -14, 11, -8); ctx.lineTo(14, 6); ctx.closePath(); ink(ctx, '#46597f', 2.5);
     ctx.fillStyle = '#2c2a30'; ctx.fillRect(-14, 2, 28, 4); circle(ctx, 0, -5, 3); ink(ctx, BRASS, 1.2);
     ctx.restore(); ctx.restore();
-    const cx = X(e.x), top = Y(e.y) - 100 * s;
+    const cx = X(e.x), top = footY(e.y) - 100 * s;
     for (let k = 0; k < 4; k++) { const a = t * 6 + k * 1.6; text(ctx, '★', cx + Math.cos(a) * 52 * s, top + Math.sin(a) * 9, { size: 15, color: MUSTARD }); }
     ctx.beginPath(); ctx.arc(cx, top - 22 * G.a, 11 * G.a, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0, 1 - e.t / COP_BRAWL)); ctx.strokeStyle = BRICK; ctx.lineWidth = 4 * G.a; ctx.stroke();
     text(ctx, e.p.name, cx, top - 44 * G.a, { size: 12, color: e.p.color });
@@ -479,23 +538,55 @@ const View = (() => {
     for (const s of S.spills) {
       if (s.y <= LANE_Y0 || s.y >= LANE_Y1) continue;
       ctx.globalAlpha = Math.min(0.65, s.t / 2);
-      ellipse(ctx, X(s.x), Y(s.y), 24 * G.a, 10 * G.a, 0.1); ink(ctx, s.c, 1.5, 'rgba(0,0,0,0.3)');
+      ellipse(ctx, X(s.x), footY(s.y), 24 * G.a, 10 * G.a, 0.1); ink(ctx, s.c, 1.5, 'rgba(0,0,0,0.3)');
       ctx.globalAlpha = 1;
     }
     for (const p of S.players) {      // the station each player would use
       if (p.ai || !p.target || p.stun > 0 || p.arrest) continue;
-      const r = rectOf(p.target);
-      ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 6);
-      rr(ctx, r.x + 2, r.y + 3 * G.a, r.w - 4, r.h - 6 * G.a, 7 * G.a); ink(ctx, null, 3.5 * G.a, p.color);
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 6); ring(ctx, p.target, p.color); ctx.globalAlpha = 1;
     }
+    const h = MouseUI.over(S);          // what a click would use
+    if (h && h.type !== 'mat') { const r = rectOf(h); rr(ctx, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 6 * G.a); ctx.fillStyle = 'rgba(255,226,140,0.2)'; ctx.fill(); ring(ctx, h, MUSTARD); }
+  }
+  function ring(ctx, s, color) { const r = rectOf(s); rr(ctx, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 7 * G.a); ink(ctx, null, 3.2 * G.a, color); }
+  // What is being built, standing on the rail. The ring marks the one the next ingredient goes into.
+  function drawRail(ctx, S, t) {
+    S.wells.forEach((w, n) => {
+      for (const { who, v } of w.rail) {
+        const p = S.players[who];
+        if (p.mixing && isTool(v) && p.target.well === n) continue;      // it is in their hands
+        const q = railSpot(S, n, who, v), x = X(q.x), y = Y(q.y), sc = Math.min(G.ps * 0.95, (y - G.b[0]) / 46);
+        if (building(S, p, n) === v) { ellipse(ctx, x, y - G.a, 17 * sc, 5.5 * sc); ctx.fillStyle = 'rgba(255,248,234,0.8)'; ctx.fill(); ink(ctx, null, 2.4 * G.a, p.color); }
+        v.stirring = false; drawVessel(ctx, v, x, y, sc, t);
+      }
+    });
+  }
+  // The parts of a well are named while someone is standing at it, on little ribbons over the crew: all of
+  // them on a touch screen, and only the one in use, or under the mouse, on a computer.
+  function drawNames(ctx, S) {
+    const k = K(), hover = MouseUI.over(S);
+    S.wellSpans.forEach((sp, i) => {
+      const at = S.players.filter(p => !p.ai && p.stun <= 0 && !p.arrest && distToRect(p.x, p.y, sp) <= PLAYER_R + REACH);
+      if (!at.length) return;
+      const lit = S.stations.filter(s => isWell(s) && s.well === i && (s === hover || at.some(p => p.target === s))), R = rectOf(sp);
+      layer(ctx, 'names' + i, lit.map(s => s.id).join(), R.x - 20 * k, R.y, R.w + 40 * k, R.h + 4 * k, g => {
+        for (const s of S.stations) {
+          if (s.well !== i || !isWell(s) || !(TouchUI.on || lit.includes(s))) continue;
+          const r = rectOf(s), on = lit.includes(s), size = Math.min(9.5, r.w / k / 5.2);
+          g.font = `800 ${size * k}px ${FONT}`;
+          const w = g.measureText(s.label).width + 9 * k, h = 13 * k, end = s.type === 'rail', x = end ? r.x + r.w - w / 2 : r.x + r.w / 2, y = end ? r.y + r.h / 2 : r.y + r.h - h * (r.y + r.h > R.y + R.h - 2 ? 0.6 : 0.42);
+          rr(g, x - w / 2, y - h / 2, w, h, h / 2); ink(g, on ? MUSTARD : MINT, 1.5);
+          text(g, s.label, x, y + 0.8 * k, { size, color: COCOA, outline: null });
+        }
+      });
+    });
   }
   function drawStationNotes(ctx, S, t) {
     const a = G.a;
     for (const s of S.stations) {
-      if (stationWarn(S, s) && Math.floor(t * 3) % 2) { const r = rectOf(s), k = Math.max(1, K() * 0.8); circle(ctx, r.x + r.w - 9 * a, r.y + (isWell(s) ? G.lh + 10 * a : 10 * a), 9 * k); ink(ctx, BRICK, 2); text(ctx, '!', r.x + r.w - 9 * a, r.y + (isWell(s) ? G.lh + 10 * a : 10 * a), { size: 12, outline: null }); }
+      if (stationWarn(S, s) && Math.floor(t * 3) % 2) { const r = rectOf(s), k = Math.max(1, K() * 0.8); circle(ctx, r.x + r.w - 11 * a, r.y + 11 * a, 9 * k); ink(ctx, BRICK, 2); text(ctx, '!', r.x + r.w - 11 * a, r.y + 11 * a, { size: 12, outline: null }); }
       if (s.type === 'pos') {
-        const n = s.owner != null ? S.players[s.owner].unrung.length : S.players.reduce((q, p) => q + p.unrung.length, 0);
+        const n = toRing(S, s);
         if (n) { const r = rectOf(s); text(ctx, `Ring ${n}`, r.x + r.w / 2, r.y + (r.h - G.lh) / 2, { size: 12, color: MUSTARD, max: r.w }); }
       }
       if (s.type === 'washer' && S.washer.length) { const r = rectOf(s); text(ctx, `${S.washer.reduce((n, b) => n + b.list.length, 0)} · ${Math.ceil(S.washer[0].t)}s`, r.x + r.w / 2, r.y + (r.h - G.lh) / 2 + 3 * a, { size: 12, color: '#eaf7ef', max: r.w }); }
@@ -503,12 +594,13 @@ const View = (() => {
   }
   function drawTag(ctx, S, p, t) {
     if (S.copEvents.some(e => e.p === p && e.phase === 'brawl')) return;
-    const k = K(), x = X(p.x), feet = Y(p.y), head = feet - 98 * G.ps, n = p.unrung.length;
+    const k = K(), x = X(p.x), feet = footY(p.y), head = feet - 98 * G.ps, n = p.unrung.length;
     const label = p.ai ? (S.compact ? 'Barback' : 'Barback (AI)') : p.name;
-    // A phone has one player, with a ring at their feet, so names would only cover the wells: just say when a drink is owed.
-    if (p.stun <= 0 && !(S.compact && !n)) layer(ctx, 'tag' + p.idx, `${label}${n}`, -90 * k, -20 * k, 200 * k, 24 * k, g => {
-      g.font = `800 ${11 * k}px ${FONT}`; const tw = S.compact ? -54 * k : g.measureText(label).width + 14 * k;
-      if (!S.compact) { rr(g, -tw / 2, -16 * k, tw, 16 * k, 8 * k); ink(g, p.ai ? '#8a6f5e' : p.color, 2); text(g, label, 0, -7.6 * k, { size: 11, outline: 'rgba(66,32,15,0.5)' }); }
+    // With one player, who has a ring at their feet, a name would only cover the well: just say when a drink is owed.
+    const bare = !p.ai && S.players.filter(q => !q.ai).length === 1 || S.compact;
+    if (p.stun <= 0 && !(bare && !n)) layer(ctx, 'tag' + p.idx, `${label}${n}`, -90 * k, -20 * k, 200 * k, 24 * k, g => {
+      g.font = `800 ${11 * k}px ${FONT}`; const tw = bare ? -54 * k : g.measureText(label).width + 14 * k;
+      if (!bare) { rr(g, -tw / 2, -16 * k, tw, 16 * k, 8 * k); ink(g, p.ai ? '#8a6f5e' : p.color, 2); text(g, label, 0, -7.6 * k, { size: 11, outline: 'rgba(66,32,15,0.5)' }); }
       if (n) { rr(g, tw / 2 + 4 * k, -17 * k, 46 * k, 18 * k, 5 * k); ink(g, MUSTARD, 2); text(g, `Ring ${n}`, tw / 2 + 27 * k, -8 * k, { size: 10, color: COCOA, outline: null }); }
     }, x, head);
     if (p.stamina < 1) {
@@ -550,16 +642,17 @@ const View = (() => {
     }
   }
   function drawPanels(ctx, S) {
-    UIHits.panel = null;
+    let mine = null;      // player 1's list: the one a click or a tap can pick from
     for (const p of S.players) {
       if (!p.panel) { layers.delete('panel' + p.idx); continue; }
       const sp = isWell(p.panel.station) ? S.wellSpans[p.panel.station.well] : null;
-      const at = Object.assign(Object.create(p), { x: X(p.x), y: Y(p.y), span: sp ? { x0: X(sp.x0) - 4 * G.a, x1: X(sp.x1) + 4 * G.a } : null });
-      const key = [p.panel.station.id, p.panel.sel, p.pour ? p.pour.id : '', Math.round(at.x), Math.round(at.y), itemKey(p.held), p.panel.items.map(id => panelItem(S, p, p.panel.station, id).note).join()].join('|');
+      const at = Object.assign(Object.create(p), { x: X(p.x), y: footY(p.y), span: sp ? { x0: X(sp.x0) - 4 * G.a, x1: X(sp.x1) + 4 * G.a } : null });
+      const key = [p.panel.station.id, p.panel.sel, p.pour ? p.pour.id : '', Math.round(at.x), Math.round(at.y), itemKey(panelVessel(S, p, p.panel.station)), p.panel.items.map(id => panelItem(S, p, p.panel.station, id).note).join()].join('|');
       const id = 'panel' + p.idx;
       layer(ctx, id, key, 0, 0, W, H, g => { drawPanel(g, S, at); layers.get(id).hits = UIHits.panel; });
-      UIHits.panel = layers.get(id).hits || null;
+      if (p.idx === 0 && !p.ai) mine = layers.get(id).hits;
     }
+    UIHits.panel = mine;
   }
   function drawScoreboard(ctx, S, t) {
     const spec = S.compact && S.cfg.mode === 'training' ? specGuest(S) : null, left = S.length - S.t;
@@ -577,34 +670,37 @@ const View = (() => {
     people.forEach(v => { v.used = false; });
     drawGuests(ctx, S, t);
     drawUnder(ctx, S, t);
+    drawRail(ctx, S, t);
     drawStationNotes(ctx, S, t);
     drawCrew(ctx, S, t, dt);
     people.forEach((v, k) => { if (!v.used) people.delete(k); });
+    drawNames(ctx, S);
     for (const p of S.players) drawTag(ctx, S, p, t);
     drawOrders(ctx, S, t);
     drawPanels(ctx, S);
-    for (const f of S.floaters) { ctx.globalAlpha = clamp(f.t, 0, 1); text(ctx, f.text, X(f.x), Y(f.y), { size: 14, color: f.color }); ctx.globalAlpha = 1; }
+    for (const f of S.floaters) { ctx.globalAlpha = clamp(f.t, 0, 1); text(ctx, f.text, X(f.x), f.y > LANE_Y0 ? footY(f.y) : Y(f.y), { size: 14, color: f.color }); ctx.globalAlpha = 1; }
     drawScoreboard(ctx, S, t);
     drawBanner(ctx, S);
   }
 
-  // ——— Touch: what is under a finger? ——————————————————————————————————————
-  // A station (walk there and use it), a guest (walk up and do the Guest action), or a spot on the floor. look: the station's
-  // middle, so the player turns to face what was tapped.
+  // ——— What is under the mouse, or a finger? ————————————————————————————————
+  function stationAt(cx, cy, S) {
+    if (!G) return null;
+    const lx = 640 + (cx - G.cx) / G.z, [, b1, b2, b3] = G.b;
+    const nearest = (list, slack, dist) => { let best = null, bd = slack; for (const s of list) { const d = dist(s); if (d < bd) { bd = d; best = s; } } return best; };
+    const across = s => Math.max(s.x - lx, lx - s.x - s.w, 0);
+    if (cy < b1) return nearest(S.stations.filter(q => q.type === 'mat'), 60, across);
+    if (cy < b2) return nearest(S.stations.filter(isFront), 14 * G.z, s => { const r = rectOf(s); return Math.hypot(Math.max(r.x - cx, cx - r.x - r.w, 0), Math.max(r.y - cy, cy - r.y - r.h, 0)); });
+    if (cy >= b3) return nearest(S.stations.filter(q => q.y >= LANE_Y1), 14, across);
+    if (lx < FLOOR.x0 || lx > FLOOR.x1) return S.stations.find(q => q.y >= LANE_Y0 && q.y < LANE_Y1 && lx < FLOOR.x0 === q.x < FLOOR.x0 && cy >= Y(q.y) - 6 && cy <= Y(q.y + q.h) + 6) || null;
+    return null;
+  }
+  // For a tap: a station or a guest to walk to and use (use: which button), or just a spot on the floor.
   function pick(cx, cy, S) {
     if (!G) return null;
-    const LO = LANE_Y0 + PLAYER_R, HI = LANE_Y1 - PLAYER_R, inX = x => clamp(x, FLOOR.x0 + PLAYER_R, FLOOR.x1 - PLAYER_R), lx = 640 + (cx - G.cx) / G.z;
-    const go = (s, use) => { const my = s.y + s.h / 2; return { x: inX(s.x + s.w / 2), y: my < LANE_Y0 ? LO : my > LANE_Y1 ? HI : clamp(my, LO, HI), use, look: { x: s.x + s.w / 2, y: my }, id: s.id }; };
-    const nearest = (list, slack) => { let best = null, bd = slack; for (const s of list) { const d = Math.max(s.x - lx, lx - s.x - s.w, 0); if (d < bd) { bd = d; best = s; } } return best; };
-    const [, b1, b2, b3] = G.b;
-    let s = null;
-    if (cy < b1) { s = nearest(S.stations.filter(q => q.type === 'mat'), 60); if (s) return go(s, 'alt'); }
-    else if (cy < b2) s = nearest(S.stations.filter(isWell), 14);
-    else if (cy >= b3) s = nearest(S.stations.filter(q => q.y >= LANE_Y1), 14);
-    else if (lx < FLOOR.x0 || lx > FLOOR.x1) s = S.stations.find(q => q.y >= LANE_Y0 && q.y < LANE_Y1 && lx < FLOOR.x0 === q.x < FLOOR.x0 && cy >= Y(q.y) - 6 && cy <= Y(q.y + q.h) + 6);
-    if (s) return go(s, 'act');
-    const ly = LANE_Y0 + (cy - b2) / (b3 - b2) * (LANE_Y1 - LANE_Y0);
-    return { x: inX(lx), y: clamp(ly, LO, HI), use: null };
+    const LO = LANE_Y0 + PLAYER_R, HI = LANE_Y1 - PLAYER_R, inX = x => clamp(x, FLOOR.x0 + PLAYER_R, FLOOR.x1 - PLAYER_R), s = stationAt(cx, cy, S);
+    if (s) { const z = s.zone || s, my = z.y + z.h / 2; return { x: inX(z.x + z.w / 2), y: my < LANE_Y0 ? LO : my > LANE_Y1 ? HI : clamp(my, LO, HI), use: s.type === 'mat' ? 'alt' : 'act', station: s }; }
+    return { x: inX(640 + (cx - G.cx) / G.z), y: clamp(laneY(cy), LO, HI), use: null, station: null };
   }
 
   // The lettering has arrived (or something else every picture depends on has changed): draw them all again.
@@ -624,5 +720,5 @@ const View = (() => {
       .forEach(([type, contents, gar], i) => drawVessel(g, { kind: 'glass', type, contents, ice: type === 'rocks' || type === 'highball', garnish: GARNISHES[gar] ? [gar] : [], method: 'built' }, w * (0.05 + i * 0.18), h * 0.41, 1.7));
   }
 
-  return { frame, refresh, wallThumb, room, pick, stats, at: (x, y) => ({ x: X(x), y: Y(y) }), rect: s => rectOf(s), geo: () => G };
+  return { frame, refresh, wallThumb, room, pick, stationAt, stats, at: (x, y) => ({ x: X(x), y: Y(y) }), rect: s => rectOf(s), geo: () => G };
 })();

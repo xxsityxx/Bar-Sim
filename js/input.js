@@ -65,7 +65,10 @@ const Input = (() => {
         s.up = s.up || t.up; s.down = s.down || t.down; s.left = s.left || t.left; s.right = s.right || t.right;
         s.act = s.act || t.act; s.alt = s.alt || t.alt; s.sprint = s.sprint || t.sprint;
         if (t.analog) { s.mx = t.mx; s.my = t.my; stick = true; }
+        s.at = t.at;
       }
+      const m = MouseUI.input();      // the mouse is player 1's too
+      if (m) { s.act = s.act || m.act; s.alt = s.alt || m.alt; s.left = s.left || m.left; s.at = m.at; s.pickRow = m.pickRow; }
     }
     if (!stick) {
       s.mx = (s.right ? 1 : 0) - (s.left ? 1 : 0);
@@ -84,7 +87,7 @@ const Input = (() => {
       s[k + 'Pressed'] = s[k] && !p[k];
       p[k] = s[k];
     }
-    if (i === 0 && typeof TouchUI !== 'undefined') { s.pickRow = TouchUI.takePick(); TouchUI.endFrame(); }   // a tapped row of a drink list
+    if (i === 0 && typeof TouchUI !== 'undefined') { const row = TouchUI.takePick(); if (row != null) s.pickRow = row; TouchUI.endFrame(); MouseUI.endFrame(); }   // a tapped or clicked row of a list
     return s;
   }
 
