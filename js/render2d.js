@@ -71,6 +71,30 @@ const View = (() => {
   const plate = (g, x, y, w, h, r, fill = STEEL) => slab(g, x, y, w, h, r, fill, 2);
   const line = (g, y) => { g.fillStyle = INK; g.fillRect(0, y - 1.3 * G.a, W, 2.6 * G.a); };
 
+  // Club Throb. The six pride colours, in the tones of the character sheet, and the flags strung along its wall (top stripe first).
+  const PRIDE = ['#e2574c', '#f2913d', '#f7cb45', '#5fae6b', '#4d8fcf', '#9166b8'];
+  const FLAGS = [PRIDE, ['#74c7ec', '#f4a9b8', '#fffaf0', '#f4a9b8', '#74c7ec'], ['#d2307c', '#d2307c', '#96559a', '#3a55a8', '#3a55a8'], ['#d6492f', '#f29a5c', '#fffaf0', '#cf6fa8', '#a3336f'], ['#f0509a', '#f9d84a', '#4db4ec'], 'progress'];
+  const rainbow = (g, x0, x1) => { const s = g.createLinearGradient(x0, 0, x1, 0); for (let i = 0; i <= 12; i++) s.addColorStop(i / 12, PRIDE[i % 6]); return s; };
+  function prideFlag(g, x, y, w, h, tilt, flag) {
+    g.save(); g.translate(x, y); g.rotate(tilt);
+    const edge = box(-w / 2, 0, w, h, 1.5), stripes = flag === 'progress' ? PRIDE : flag;
+    g.save(); g.clip(edge);
+    stripes.forEach((c, i) => { g.fillStyle = c; g.fillRect(-w / 2, h * i / stripes.length, w, h / stripes.length + 0.5); });
+    if (flag === 'progress') ['#3a2a26', '#8a5a34', '#74c7ec', '#f4a9b8', '#fffaf0'].forEach((c, i) => { const k = (5 - i) * w * 0.115; g.fillStyle = c; g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(-w / 2 + k - w * 0.115, 0); g.lineTo(-w / 2 + k + w * 0.1, h / 2); g.lineTo(-w / 2 + k - w * 0.115, h); g.lineTo(-w / 2, h); g.closePath(); g.fill(); });
+    g.fillStyle = 'rgba(66,28,40,0.12)'; g.fillRect(-w / 2, h * 0.8, w, h * 0.2);
+    g.restore(); g.strokeStyle = '#3d2a55'; g.lineWidth = 1.4; g.stroke(edge); g.restore();
+  }
+  function heart(g, x, y, s, fill, lw) { paint(g, `M ${x},${y + s * 0.95} C ${x - s * 1.5},${y - s * 0.1} ${x - s * 0.8},${y - s} ${x},${y - s * 0.3} C ${x + s * 0.8},${y - s} ${x + s * 1.5},${y - s * 0.1} ${x},${y + s * 0.95} Z`, fill, lw); }
+  function discoBall(g, r) {      // hangs from 0,0
+    const cy = 10;
+    pen(g, 'M 0,-24 L 0,-4', '#3d2a55', 2); paint(g, box(-3.5, cy - r - 4, 7, 5, 1.5), '#f0b93a', 1.3);
+    const ball = disc(0, cy, r, r); g.fillStyle = '#cfd3e6'; g.fill(ball); g.save(); g.clip(ball);
+    const rows = 7; for (let i = 0; i < rows; i++) { const y = cy - r + i * 2 * r / rows, n = 7; for (let j = 0; j < n; j++) { const x0 = Math.sin((j / n - 0.5) * Math.PI) * r, x1 = Math.sin(((j + 1) / n - 0.5) * Math.PI) * r, v = hash(i * 13 + j * 5); g.fillStyle = v > 0.62 ? PRIDE[Math.floor(hash(i * 7 + j * 3) * 6)] : v > 0.34 ? '#f4f4fb' : '#b3b9d4'; g.globalAlpha = v > 0.62 ? 0.75 : 1; g.fillRect(x0 + 0.5, y + 0.5, x1 - x0 - 1, 2 * r / rows - 1); g.globalAlpha = 1; } }
+    g.fillStyle = 'rgba(60,40,90,0.2)'; g.beginPath(); g.arc(0, cy, r, 0, TAU); g.arc(-r * 0.25, cy - r * 0.25, r, 0, TAU, true); g.fill('evenodd'); g.restore();
+    g.strokeStyle = '#3d2a55'; g.lineWidth = 1.8; g.stroke(ball);
+    pen(g, `M ${-r * 0.45},${cy - r * 0.8} l 0,7 M ${-r * 0.45 - 3.5},${cy - r * 0.8 + 3.5} l 7,0`, '#fffaf0', 1.6);
+  }
+
   // Each bar's own wall. Also drawn on the bar's card in the menus.
   function wallArt(g, P, x, y, w, h, a) {
     g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); g.scale(a, a); w /= a; h /= a;
@@ -90,6 +114,27 @@ const View = (() => {
     } else if (P.art === 'awning') {
       g.fillStyle = shade(P.wall, -0.03); for (let i = 0; i < w; i += 90) g.fillRect(i, 0, 45, h);
       for (let i = 0; i * 34 < w; i++) paint(g, `M ${i * 34},-6 L ${i * 34 + 34},-6 L ${i * 34 + 34},34 Q ${i * 34 + 17},52 ${i * 34},34 Z`, i % 2 ? '#fff6e4' : '#d9604a', 1.5, '#8f3f2c');
+    } else if (P.art === 'pride') {
+      // Soft beams of coloured light from the ceiling.
+      for (let i = 0; i * 128 < w + 128; i++) { const bx = i * 128 + 20, lean = i % 2 ? 46 : -46; g.globalAlpha = 0.13; g.fillStyle = PRIDE[i % 6]; g.beginPath(); g.moveTo(bx - 5, 0); g.lineTo(bx + 5, 0); g.lineTo(bx + lean + 42, h); g.lineTo(bx + lean - 42, h); g.fill(); g.globalAlpha = 1; }
+      for (let i = 0; i < w / 14; i++) dot(g, hash(i + 5) * w, hash(i + 90) * h * 0.95, 0.8 + hash(i + 31) * 1.1, i % 3 ? '#e9dcf6' : PRIDE[i % 6]);
+      // The rainbow: one wide ribbon that rolls along the whole wall.
+      const band = Math.max(7, h * 0.066), mid = h * 0.47, wave = (x, k) => mid + Math.sin((x - w / 2) / 82) * h * 0.1 + (k - 3) * band;
+      const edge = (k, from, to, step) => { for (let x = from; step > 0 ? x <= to : x >= to; x += step) g.lineTo(x, wave(x, k)); };
+      PRIDE.forEach((c, k) => { g.beginPath(); edge(k, -8, w + 8, 8); edge(k + 1.06, w + 8, -8, -8); g.closePath(); g.fillStyle = c; g.fill(); });
+      g.beginPath(); edge(5.55, -8, w + 8, 8); edge(6, w + 8, -8, -8); g.closePath(); g.fillStyle = 'rgba(50,24,70,0.16)'; g.fill();
+      g.strokeStyle = '#3d2a55'; g.lineWidth = 2; for (const k of [0, 6]) { g.beginPath(); edge(k, -8, w + 8, 8); g.stroke(); }
+      // Pride flags on a string.
+      const span = 172; for (let s = -1; s * span < w; s++) {
+        const x0 = s * span + (w / 2) % span, y0 = 3, dip = 13; g.strokeStyle = '#3d2a55'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(x0 + span / 2, y0 + dip * 2, x0 + span, y0); g.stroke();
+        for (let i = 0; i < 5; i++) { const t = (i + 0.5) / 5; prideFlag(g, x0 + span * t, y0 + dip * 4 * t * (1 - t), 25, 16, (0.5 - t) * 0.28, FLAGS[(((s + 1) * 5 + i) % 6 + 6) % 6]); }
+      }
+      // The neon sign.
+      const sx = w / 2, sy = h * 0.52, sw = 152, sh = 36;
+      const glow = g.createRadialGradient(sx, sy, 10, sx, sy, 120); glow.addColorStop(0, 'rgba(255,140,200,0.55)'); glow.addColorStop(1, 'rgba(255,140,200,0)'); g.fillStyle = glow; g.fillRect(sx - 130, sy - 70, 260, 140);
+      paint(g, box(sx - sw / 2, sy - sh / 2, sw, sh, 12), '#34264f', 2.2); g.strokeStyle = '#ff9fcb'; g.lineWidth = 1.8; g.stroke(box(sx - sw / 2 + 4, sy - sh / 2 + 4, sw - 8, sh - 8, 9));
+      g.font = `900 19px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = 'rgba(255,90,165,0.75)'; g.lineWidth = 4; g.strokeText('Club Throb', sx, sy + 1.5); g.fillStyle = '#fff3fa'; g.fillText('Club Throb', sx, sy + 1.5);
+      for (const m of [-1, 1]) heart(g, sx + m * (sw / 2 + 1), sy - sh / 2 + 3, 8, '#e2578f', 1.6);
     } else if (P.art === 'frames') {
       g.fillStyle = shade(P.wall, -0.03); for (let i = 0; i < w; i += 36) g.fillRect(i, 0, 18, h);
       g.fillStyle = shade(P.wall, 0.05); for (let r = 0; r * 26 < h; r++) for (let i = 0; i * 36 < w; i++) { const cx = i * 36 + 27, cy = r * 26 + (i % 2) * 13 + 6; g.beginPath(); g.moveTo(cx, cy - 6); g.quadraticCurveTo(cx + 6, cy, cx, cy + 6); g.quadraticCurveTo(cx - 6, cy, cx, cy - 6); g.fill(); }
@@ -110,17 +155,21 @@ const View = (() => {
     // Booth backs behind the guests.
     const wy = b0 - (b0 - G.headTop) * 0.5, seat = shade(P.counter, 0.05), sw = 104 * a;
     for (let x = G.cx % sw - sw * 1.5; x < W; x += sw) slab(g, x + 3 * a, wy, sw - 6 * a, b0 - wy + 30 * a, 16 * a, seat);
+    const pride = P.art === 'pride';
     for (const f of [-0.4, -0.2, 0.2, 0.4]) {
       const lx = G.cx + f * (FLOOR.x1 - FLOOR.x0) * G.z, ly = hud + 22 * a, R = 130 * a;
       const gl = g.createRadialGradient(lx, ly, 4, lx, ly, R); gl.addColorStop(0, 'rgba(255,226,150,0.5)'); gl.addColorStop(1, 'rgba(255,226,150,0)');
       g.fillStyle = gl; g.fillRect(lx - R, ly - R * 0.5, R * 2, R * 1.5);
+      if (pride) { g.save(); g.translate(lx, ly); g.scale(a, a); discoBall(g, 15); g.restore(); continue; }
       g.save(); g.translate(lx, ly); g.scale(a, a); pen(g, 'M 0,-24 L 0,-10', INK, 2); paint(g, disc(0, 3.6, 7, 5), '#fff0c0', 1.5, '#a8701f'); paint(g, 'M -5,-11 L 5,-11 C 7,-5 15,-3 17,4 L -17,4 C -15,-3 -7,-5 -5,-11 Z', P.accent, 2); g.restore();
     }
     // Bar top: wood with a brass rail on the guests' side.
     woodGrain(g, 0, b0, W, b1 - b0, P.top, 41);
     g.fillStyle = 'rgba(255,246,222,0.16)'; g.fillRect(0, b0 + 7 * a, W, 6 * a);
     g.fillStyle = 'rgba(92,38,14,0.16)'; g.fillRect(0, b1 - 7 * a, W, 7 * a);
-    g.fillStyle = '#f0b93a'; g.fillRect(0, b0, W, 6 * a); g.fillStyle = 'rgba(255,250,226,0.6)'; g.fillRect(0, b0 + 1.4 * a, W, 1.6 * a); g.fillStyle = '#8a5a1c'; g.fillRect(0, b0 + 6 * a, W, 1.4 * a);
+    g.fillStyle = '#f0b93a';
+    if (pride) g.fillStyle = rainbow(g, 0, W);      // a strip of rainbow lights in place of the brass
+    g.fillRect(0, b0, W, 6 * a); g.fillStyle = 'rgba(255,250,226,0.6)'; g.fillRect(0, b0 + 1.4 * a, W, 1.6 * a); g.fillStyle = '#8a5a1c'; g.fillRect(0, b0 + 6 * a, W, 1.4 * a);
     line(g, b0);
     // Underbar the wells sit in.
     g.fillStyle = shade(P.counter, -0.05); g.fillRect(0, b1, W, b2 - b1);
@@ -128,7 +177,8 @@ const View = (() => {
     line(g, b1);
     // Cupboard doors fill the space between the stations.
     const fronts = [...S.wellSpans, ...S.stations.filter(s => isFront(s) && !isWell(s))].map(s => [X(s.x), X(s.x + s.w)]).sort((p, q) => p[0] - q[0]);
-    [[X(FLOOR.x0) - 150 * a, 0], ...fronts].forEach(([, from], i) => { const l = i ? from : 0, to = (fronts[i] || [W])[0], n = Math.max(1, Math.round((to - l) / (105 * a))), w = (to - l) / n; if (to - l > 34 * a) for (let j = 0; j < n; j++) { slab(g, l + j * w + 7 * a, b1 + 15 * a, w - 14 * a, b2 - b1 - 25 * a, 7 * a, shade(P.counter, 0.03), 1.8); circle(g, l + j * w + w / 2, b1 + 27 * a, 3 * a); ink(g, '#f0b93a', 1.3 * a); } });
+    let doors = 0;
+    [[X(FLOOR.x0) - 150 * a, 0], ...fronts].forEach(([, from], i) => { const l = i ? from : 0, to = (fronts[i] || [W])[0], n = Math.max(1, Math.round((to - l) / (105 * a))), w = (to - l) / n; if (to - l > 34 * a) for (let j = 0; j < n; j++) { slab(g, l + j * w + 7 * a, b1 + 15 * a, w - 14 * a, b2 - b1 - 25 * a, 7 * a, shade(P.counter, 0.03), 1.8); if (pride) { g.save(); g.translate(l + j * w + w / 2, (b1 + b2) / 2 + 2 * a); g.scale(a, a); heart(g, 0, 0, 13, PRIDE[doors++ % 6], 1.8); g.restore(); } circle(g, l + j * w + w / 2, b1 + 27 * a, 3 * a); ink(g, '#f0b93a', 1.3 * a); } });
     S.wellSpans.forEach((sp, i) => paintCabinet(g, S, sp, i));
     S.stations.filter(s => isFront(s) && !isWell(s)).forEach(s => { const r = rectOf(s); slab(g, r.x, r.y + 5 * a, r.w, r.h - 7 * a, 6 * a, STEEL, 2); });
     // Work lane: planks and a rubber mat.
@@ -139,6 +189,7 @@ const View = (() => {
     }
     const my = b2 + (b3 - b2) * 0.3, mh = (b3 - b2) * 0.48;
     slab(g, x0 + 14 * a, my, x1 - x0 - 28 * a, mh, 14 * a, P.mat, 2);
+    if (pride) { g.strokeStyle = rainbow(g, x0, x1); g.lineWidth = 2.6 * a; g.stroke(box(x0 + 19 * a, my + 5 * a, x1 - x0 - 38 * a, mh - 10 * a, 10 * a)); }
     g.fillStyle = 'rgba(255,240,214,0.13)';
     g.beginPath(); for (let j = 0, y = my + 10 * a; y < my + mh - 7 * a; y += 12 * a, j++) for (let x = x0 + 28 * a + (j % 2) * 8 * a; x < x1 - 26 * a; x += 16 * a) { g.moveTo(x + 2.7 * a, y); g.arc(x, y, 2.7 * a, 0, TAU); } g.fill();
     g.fillStyle = 'rgba(66,28,10,0.22)'; g.fillRect(0, b2, W, 7 * a);

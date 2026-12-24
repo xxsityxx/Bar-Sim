@@ -1,21 +1,28 @@
-// Tiny synthesized sound effects (no audio files needed — swap for real SFX later).
+// Tiny synthesized sound effects (swap for real SFX later), the menu theme, and the crowd and music under a shift.
 'use strict';
 
-const AMBIENCE = [
-  { url: 'audio/bar-chatter.mp3', vol: 0.35, xfade: 3 },
-  { url: 'audio/shift-music.mp3', vol: 0.35, xfade: 0.01, lowpass: 700 }, // muffled, as if from the bar's speakers
-];
+// Under every shift: the crowd. xfade: seconds of the end blended into the start, so the join cannot be heard.
+const CHATTER = { url: 'audio/bar-chatter.mp3', vol: 0.35, xfade: 3 };
+
+// Music, one song at a time. A bar with its own song has it as `music` in VENUES (data.js); the others share SHIFT_MUSIC.
+// loop (instead of xfade): seconds from one start to the next, for a song whose last chord should ring out over its first bar.
+// The menu theme is 25 bars at 112.6 bpm. A new song needs its own loop length, or just an xfade.
+const MENU_THEME = { url: 'audio/menu-theme.mp3', vol: 0.3, loop: 53.286 };
+const SHIFT_MUSIC = { url: 'audio/shift-music.mp3', vol: 0.35, xfade: 0.01, lowpass: 700 };      // muffled, as if from the bar's speakers
 
 const Sfx = (() => {
   let ctx = null;
-  let muted = false;
+  let muted = Store.get('barsim_muted') === '1';
   function ac() {
     if (!ctx) {
       try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
     return ctx;
   }
+  // Browsers keep a page silent until it is clicked, tapped or typed on. And nobody wants the music from a tab they have left.
+  for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(e, () => { if (ctx && ctx.state !== 'running') ac(); }, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { if (ctx) { if (document.hidden) ctx.suspend().catch(() => {}); else ac(); } });
   function tone(freq, dur, type = 'sine', vol = 0.15, slide = 0) {
     const a = ac(); if (!a || muted) return;
     const o = a.createOscillator(), g = a.createGain();
@@ -36,61 +43,71 @@ const Sfx = (() => {
     g.gain.value = vol;
     src.buffer = buf; src.connect(f).connect(g).connect(a.destination); src.start();
   }
-  // Blends the track's tail into its head so the loop point can't be heard.
-  function seamlessLoop(a, buf, xfade) {
-    const fade = Math.min(Math.floor(xfade * buf.sampleRate), Math.floor(buf.length / 2));
-    const len = buf.length - fade;
-    const out = a.createBuffer(buf.numberOfChannels, len, buf.sampleRate);
-    for (let c = 0; c < buf.numberOfChannels; c++) {
-      const from = buf.getChannelData(c), to = out.getChannelData(c);
-      to.set(from.subarray(0, len));
-      for (let i = 0; i < fade; i++) {
-        const k = i / fade;
-        to[i] = from[i] * Math.sqrt(k) + from[len + i] * Math.sqrt(1 - k);
+  // Loads a track and readies it to loop: the start is mixed into the end, and it then loops from just past the start. That way it
+  // starts clean the first time, and long songs are not held in memory twice.
+  function load(def) {
+    const track = { def, buf: null, from: 0, to: 0 };
+    fetch(def.url).then(r => r.arrayBuffer()).then(b => ac().decodeAudioData(b)).then(buf => {
+      const over = def.loop ? buf.length - Math.round(def.loop * buf.sampleRate) : Math.floor(def.xfade * buf.sampleRate);
+      const n = Math.max(0, Math.min(over, Math.floor(buf.length / 2))), len = buf.length - n;
+      for (let c = 0; c < buf.numberOfChannels; c++) {
+        const d = buf.getChannelData(c);
+        for (let i = 0; i < n; i++) { const k = i / n; d[len + i] = def.loop ? d[len + i] + d[i] : d[len + i] * Math.sqrt(1 - k) + d[i] * Math.sqrt(k); }
       }
-    }
-    return out;
-  }
-  function startLayer(a, def) {
-    const layer = { def, gain: a.createGain(), vol: 0, ready: false };
-    layer.gain.gain.value = 0;
-    layer.gain.connect(a.destination);
-    fetch(def.url).then(r => r.arrayBuffer()).then(b => a.decodeAudioData(b)).then(buf => {
-      const src = a.createBufferSource();
-      src.buffer = seamlessLoop(a, buf, def.xfade);
-      src.loop = true;
-      let out = src;
-      // Two filters in a row: one alone still leaves too much top end to sound far away.
-      for (let i = 0; def.lowpass && i < 2; i++) {
-        const f = a.createBiquadFilter();
-        f.type = 'lowpass'; f.frequency.value = def.lowpass;
-        out = out.connect(f);
-      }
-      out.connect(layer.gain);
-      src.start();
-      layer.ready = true;
+      track.from = n / buf.sampleRate; track.to = buf.length / buf.sampleRate; track.buf = buf;
     }).catch(e => console.warn('Could not load ' + def.url, e));
-    return layer;
+    return track;
   }
-  // Looping crowd and music under a shift. Level is 0..1 of each layer's vol; safe to call every frame.
-  let layers = null;
-  function ambience(level) {
-    if (!layers) {
-      if (!level) return;
-      const a = ac(); if (!a) return;
-      layers = AMBIENCE.map(def => startLayer(a, def));
+  function start(track) {
+    const src = ctx.createBufferSource(), gain = ctx.createGain();
+    src.buffer = track.buf; src.loop = true; src.loopStart = track.from; src.loopEnd = track.to;
+    let out = src;
+    // Two filters in a row: one alone still leaves too much top end to sound far away.
+    for (let i = 0; track.def.lowpass && i < 2; i++) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass'; f.frequency.value = track.def.lowpass;
+      out = out.connect(f);
     }
-    layers.forEach(l => {
-      const vol = muted ? 0 : level * l.def.vol;
-      if (!l.ready || vol === l.vol) return;
-      l.vol = vol;
-      l.gain.gain.setTargetAtTime(vol, ctx.currentTime, 0.4);
-    });
+    gain.gain.value = 0;
+    out.connect(gain).connect(ctx.destination);
+    src.start();
+    return { src, gain, vol: 0 };
+  }
+  function setVol(voice, vol, secs) { if (vol !== voice.vol) { voice.vol = vol; voice.gain.gain.setTargetAtTime(vol, ctx.currentTime, secs); } }
+
+  // The looping crowd under a shift. Level is 0..1 of its vol; safe to call every frame.
+  let crowd = null, crowdVoice = null;
+  function ambience(level) {
+    if (!crowd) {
+      if (!level || !ac()) return;
+      crowd = load(CHATTER);
+    }
+    if (!crowdVoice && crowd.buf) crowdVoice = start(crowd);
+    if (crowdVoice) setVol(crowdVoice, muted ? 0 : level * CHATTER.vol, 0.4);
+  }
+
+  // The song that should be playing now; safe to call every frame. key: what it is playing for (the menus, or this very shift).
+  // When that changes, the old song fades out and the new one starts from the top.
+  const songs = new Map();
+  let playing = null;
+  function music(def, key, level = 1) {
+    if (playing && (muted || playing.key !== key)) {
+      setVol(playing.voice, 0, 0.25); playing.voice.src.stop(ctx.currentTime + 1.5);
+      playing = null;
+    }
+    if (muted || !(ctx || ac())) return;
+    if (!songs.has(def.url)) {
+      for (const [url, t] of songs) if (t.def !== MENU_THEME && def !== MENU_THEME) songs.delete(url);      // one bar's song at a time: they are big
+      songs.set(def.url, load(def));
+    }
+    const song = songs.get(def.url);
+    if (!playing && song.buf && ctx.state === 'running') playing = { key, voice: start(song) };
+    if (playing) setVol(playing.voice, level * def.vol, 0.1);
   }
   return {
     unlock: ac,
-    ambience,
-    toggleMute: () => (muted = !muted),
+    ambience, music,
+    toggleMute: () => { muted = !muted; Store.set('barsim_muted', muted ? '1' : '0'); return muted; },
     isMuted: () => muted,
     blip: () => tone(660, 0.06, 'square', 0.05),
     pick: () => tone(520, 0.07, 'triangle', 0.12),

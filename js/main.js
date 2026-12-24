@@ -81,7 +81,9 @@ function frame(now) {
   cl.toggle('paused', Game.paused);
   cl.toggle('book-open', document.getElementById('book').classList.contains('open'));
   if (TouchUI.on && window.innerHeight > window.innerWidth) autoPause();
-  Sfx.ambience(Game.state === 'shift' ? (Game.paused ? 0.4 : 1) : 0);
+  const on = Game.state === 'shift' && Game.S, level = Game.paused ? 0.4 : 1;
+  Sfx.ambience(on ? level : 0);
+  if (on) Sfx.music(on.venue.music || SHIFT_MUSIC, on, level); else Sfx.music(MENU_THEME, 'menus');
   if (Game.state === 'shift' && Game.S) {
     const S = Game.S;
     const humans = S.players.filter(p => !p.ai).length;

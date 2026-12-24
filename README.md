@@ -14,7 +14,7 @@ Then open http://localhost:8777. Opening `index.html` directly from disk also wo
 
 ## What's in it
 
-- **Six bars, six cocktail cultures:** American Dive, Mexican Cantina, Tiki, Italian Aperitivo, Prohibition Speakeasy and Modern Lounge. That's 29 drinks, with specs taken from the Level 1 course.
+- **Six bars, six cocktail cultures:** American Dive, Mexican Cantina, Tiki, Italian Aperitivo, LGBTQ+ Dance Club and Modern Lounge. That's 29 drinks, with specs taken from the Level 1 course.
 - **Five difficulty levels, set by menu size:**
 
   | Level | Menu | Tips | Career unlock |
@@ -82,7 +82,7 @@ Held upright, the game asks to be turned and pauses the shift. It also pauses wh
 | `js/input.js` | Keyboard + gamepad mapping for 4 players. Touch is merged into player 1 here. |
 | `js/mouse.js` | The mouse for player 1: click a part of the well, a list line or a guest; hold to shake. Steps aside once touch is in use. |
 | `js/touch.js` | Touch controls: floating joystick, USE / GUEST / RUN, tap-to-walk, tap-to-use, hold-to-shake, tap a drink-list item, rotate prompt, full screen. Only active on touch screens (or `?touch=1`). |
-| `js/audio.js` | Placeholder synthesized SFX, plus the looping bar chatter and muffled shift music from `audio/`. |
+| `js/audio.js` | Placeholder synthesized SFX, plus the looping bar chatter and the music, all from `audio/`: the menu theme (`MENU_THEME`), and under a shift the bar's own song (`music` in `VENUES`, `js/data.js`; all six have one) or, for a bar without one, the muffled `SHIFT_MUSIC`. The sound on/off choice is remembered. |
 
 
 ## Art direction
@@ -109,5 +109,5 @@ Bar-Shift keeps a same-origin copy of the game in its `bar-sim/` folder (index.h
 1. **Wrap it as a desktop app** with Electron (or Tauri), which gives you a Windows/Mac/Linux build.
 2. **Add Steamworks** via [steamworks.js](https://github.com/ceifa/steamworks.js) for achievements, cloud saves (replace `localStorage` in `ui.js`), and the overlay.
 3. **Online play:** local co-op already works online through Steam **Remote Play Together**, with no extra code. True online netcode can come later.
-4. **Art and audio pass:** sound effects in `audio.js` are still synthesized placeholders; the bar chatter and shift music are real tracks.
+4. **Art and audio pass:** sound effects in `audio.js` are still synthesized placeholders; the menu theme, the bars' own songs, bar chatter and shift music are real tracks.
 5. **Steam setup:** Steamworks partner account ($100 app fee), store page, capsule art and a trailer.

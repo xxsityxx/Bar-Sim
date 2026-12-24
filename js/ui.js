@@ -74,7 +74,7 @@ function showTitle() {
       <button id="b-book">Recipe book</button>
       <button id="b-how">How to play</button>
     </div>
-    <p class="foot">Built on the Bar-Shift Academy curriculum · <a href="#" id="b-mute">Sound: on</a>${TouchUI.canFullscreen ? ' · <a href="#" id="b-full">Full screen</a>' : ''}</p>
+    <p class="foot">Built on the Bar-Shift Academy curriculum · <a href="#" id="b-mute">Sound: ${Sfx.isMuted() ? 'off' : 'on'}</a>${TouchUI.canFullscreen ? ' · <a href="#" id="b-full">Full screen</a>' : ''}</p>
   </div>`);
   on('b-continue', showHub);
   on('b-new', () => {
